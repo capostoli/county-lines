@@ -169,7 +169,7 @@ Task from the owner: "I want it more like satelite view and satelize data rather
 
 - Download: "All 34 boards (Recommended)". One image for each board from USGS The National Map, service `USGSImageryOnly`, each file 1.5 MB or less.
 - Look: "Default, with a switch (Recommended)". All games open with the satellite map. One button changes back to the drawn map.
-- Data: "Add land cover to rules". This part is not started. It needs more downloads and one more approval. See "Next".
+- Data: "Add land cover to rules". See the section "Land cover and terrain".
 
 ### Done
 
@@ -207,15 +207,65 @@ Task from the owner: "I want it more like satelite view and satelize data rather
 
 ### Not done, not verified
 
-- Land cover data for the rules (the third decision of the owner). Not started.
+- Land cover data for the rules (the third decision of the owner): see the next section.
 - Only Florida, Nevada and New Mexico were looked at with the satellite map. The other 31 boards passed the automated checks only. I did not look at each image for areas with no picture.
 - The fit of the image takes approximately 0.5 second on the work computer for one board. It was not timed on a phone.
 - Safari and Firefox were not tested. The page asks the browser for a WebP picture and the browser can give a PNG picture as a replacement.
 - The repository and the site are 28 MB larger. The page loads only the image of the board in use.
 
-### Next
+## Land cover and terrain (2026-12-10)
 
-- Land cover: two official tables exist (checked on 2026-12-10 with header requests, not downloaded). USDA NASS, `County_Pixel_Count.zip`, 10,859,656 bytes, land cover from satellite images for each county and year. USDA Forest Service, `RDS-2023-0017.zip`, 9,454,614 bytes, land cover of 2016 for each county. The owner must approve the download.
+Third decision of the owner for the satellite task: "Add land cover to rules".
+
+### Decisions by the owner on 2026-12-10 (answers in a dialog of the work session)
+
+- Download: "Both files (Recommended)". File 1: `County_Pixel_Count.zip`, USDA NASS Cropland Data Layer, 10,859,656 bytes. File 2: `RDS-2023-0017.zip`, USDA Forest Service, 9,454,614 bytes, to use only if file 1 is not usable.
+- Rule: "Terrain for defence (Recommended)". A county that is mostly forest and wetland is rough terrain: an attack on it uses 2 dice at most. The tooltip shows the land cover shares, and a Land button colors the map by land type.
+
+### Done
+
+- `data/usda_nass_cdl/County_Pixel_Count.zip` downloaded on 2026-12-10 from https://www.nass.usda.gov/sites/default/files/Research_and_Science/Cropland/docs/ (10,859,656 bytes). Its table `CDL_Cnty_Acres_2025.csv` has the acres of each land cover category for each county in 2025.
+- `tools/build_county_data.py`: new option `--landcover`. `research/county_data.csv` has 5 new columns: `forest_pct`, `wetland_pct`, `farm_pct`, `city_pct`, `open_pct`. `research/README.md` gives the groups of categories, the source and the limits.
+- `tools/build_board.py`: each county in a board file has `lc`, the 5 shares in whole percent.
+- `docs/engine.js`: rough terrain (`REAL.roughPercent` = 67). An attack on a large county or on rough terrain uses `REAL.hardDice` = 2 dice at most. The name `largeDice` is now `hardDice`.
+- `docs/ui.js`, `docs/index.html`: the Land row in the county tooltip, the terrain note, the line texture on large and rough counties, the Land map view with its key, the rules text.
+- `tools/test_engine.js`: checks for the land cover data and the terrain rule.
+
+### Verification
+
+17. County data set with land cover.
+    Command: the command of item 7, with `--landcover data/usda_nass_cdl/County_Pixel_Count.zip`.
+    Result: exit code 0. "forest_pct: 2001 of 2001 counties have a value". Land cover year 2025. "mapped land divided by Census land area: lowest 0.876, median 1.000, highest 1.277".
+18. All checks, after the terrain rule.
+    Command: `node tools/test_engine.js docs/boards/[0-9]*.js`
+    Result: `Checks that existed before the Realistic setting: 17569047. Checks for the Realistic setting: 23974455. Checks for the satellite map: 16026.` and `PASS: 41559528 checks`, exit code 0. Full output is in `test_all_boards.log`. 329 counties are large, 382 are rough terrain, 625 are one or the two. The longest realistic game was 202 rounds (Utah, 4 players, goal "all").
+19. Game length with rough terrain. A one-time Node run of 80 realistic games for each board compared the 67% limit with no rough terrain. Maine (16 of 16 counties with the dice limit): median 17 rounds against 18. West Virginia (50 of 55): median 25 against 21. Michigan: 23 against 24. All games ended.
+20. Balance, after the terrain rule. Command: `node tools/balance_report.js 60 docs/boards/[0-9]*.js`. Result, in `research/balance_report.txt`:
+    - 2,040 games with 3 computer players: the player who got the best county won 33.0% (an even game gives 33.3%).
+    - Wins by seat: 36.9%, 32.1%, 31.1% with realistic rules, and 35.9%, 32.6%, 31.5% with classic rules. The median game is 21 rounds with the two rule sets.
+    - The computer player that uses the county data won 61.4% of 4,080 realistic games against a computer player that sees a classic game.
+    - These numbers replace the numbers of item 12, which were made before the terrain rule.
+21. Page, in a browser at `http://localhost:4173` (1024 x 768), realistic game on Florida with the satellite map.
+    - 25 counties have the line texture (10 large, 18 rough, 3 are the two).
+    - The tooltip of Miami-Dade County showed the row "Land: forest 0%, wetland 71%, farm 3%, city 24%, open 2%" and the note "Large county with rough terrain: an attack on it uses 2 dice at most."
+    - The Land button colored the map by land type (51 counties forest and wetland, 0 farm, 7 city, 9 open land) and showed the key. A reload kept the Land view.
+    - Real clicks: 7 armies on Bay County, then an attack on Gulf County (rough terrain, not large). The attacker rolled 2 dice, and the text was "Gulf has rough terrain. The attacker rolls 2 dice at most."
+    - No console errors.
+
+### Deviations
+
+- **Four colors, not five.** The Land view shows forest and wetland in one color, because a set of five colors did not pass the color validator (colors too close for people with color vision deficiency, and for one pair also with normal vision). The three colors in use pass the validator for the light and the dark map. Open land has a neutral tone. The tooltip gives all five shares.
+- **The limit is 67%.** The owner approved "mostly forest and wetland". I set the limit at 2/3 of the land. The rule uses the whole percent numbers of the board file, thus a county with 66.6% can show 66 or 67.
+- **The rough terrain scale does not use the state median.** All other scales of the realistic game compare a county with the median county of its state. With the median, Maine and West Virginia have no rough terrain, which is not true to the land.
+- **Checks of the same day changed.** The checks for the attack dice, which I added on 2026-12-10 for the Realistic setting, now use "large or rough" in place of "large". No check from before 2026-12-10 was changed.
+- The second approved file (USDA Forest Service) was not necessary and was not downloaded.
+
+### Not done, not verified
+
+- The computer player does not use the terrain when it selects a target. Its results on single boards are different: Nevada 40.8%, Maine 44.2% and Wisconsin 46.7% of 120 games each are below one half.
+- On Maine all 16 counties have the dice limit, and on West Virginia 50 of 55. The terrain rule makes no difference between counties on these two boards.
+- The Land view was looked at on Florida only.
+- The land cover figures were not compared with a second source.
 
 ## How to run
 

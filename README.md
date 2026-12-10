@@ -9,7 +9,7 @@ The game opens on Florida (67 counties) with one person against two computer pla
 The game has two sets of rules. Select one with **Rules** in **New game**:
 
 - **Classic:** all counties are equal.
-- **Realistic:** the real population, income, resources and land area of each county change the game.
+- **Realistic:** the real population, income, resources, land area and land cover of each county change the game.
 
 ## How to play
 
@@ -29,14 +29,15 @@ The map opens with a real satellite and aerial image of the state below the coun
 
 ## Realistic rules
 
-The Realistic setting uses four real facts about each county. The classic rules stay in force for all that this section does not change.
+The Realistic setting uses five real facts about each county. The classic rules stay in force for all that this section does not change.
 
 | Real fact | Effect in the game | Reason |
 |---|---|---|
 | Population | People points, 1 to 4. A county starts with 1 army for each people point. | People are the source of soldiers. |
 | Median household income | Wealth points, 0 to 2. | Money pays for armies. |
 | Access to resources: the yearly output of farms, forests, fisheries, mines and wells, and the water area | Resource points, 0 to 2. | Food, fuel and ports supply armies. |
-| Land area | An attack on a large county uses 2 dice at most (3 in the classic game). | Distance and terrain help the defender. |
+| Land area | An attack on a large county uses 2 dice at most (3 in the classic game). | Distance helps the defender. |
+| Land cover from satellite data: the share of forest, wetland, farm land, city land and open land | Rough terrain: an attack on a county that is mostly forest and wetland uses 2 dice at most. | Forest and swamp help the defender. |
 
 **County value.** The value of a county is the sum of its people, wealth and resource points: 1 to 8 points. You get 1 army in each turn for each 10 value points that you hold (3 armies minimum), plus the region bonuses.
 
@@ -47,13 +48,16 @@ The Realistic setting uses four real facts about each county. The classic rules 
 | People | Below 1/2 of the median population: 1. Below 2 times: 2. Below 8 times: 3. 8 times or more: 4. |
 | Wealth | Income below 0.9 times the median: 0. 1.1 times or more: 2. Between them: 1. |
 | Resources | Output of 2 times the median or more: 1. 8 times or more: 2. Water on 1/3 or more of the county area: 1 more. Maximum 2. |
-| Large county | Land area of 1.5 times the median or more. The map shows it with a line texture. |
+| Large county | Land area of 1.5 times the median or more. |
+| Rough terrain | Forest plus wetland is 67% or more of the land of the county. This scale does not use the median: it is the same in all states. |
+
+The map shows a large county and rough terrain with a line texture. A county that is large and rough has the same limit of 2 dice. Of the 2,001 counties, 329 are large, 382 are rough terrain, and 625 are one or the two.
 
 **Deal.** The counties are put in order of value and cut into bands of one county for each player. Each player gets one county of each band, thus all players start with almost the same total value. Then each player gets armies up to the same total.
 
-**Why one large county does not decide the game.** Miami-Dade County has 349 times the population of Liberty County, and it is worth 8 points against 1 point. On each board the best county is worth 2.4 average counties or less, and it has 1.8% to 13.5% of the value of the board. In 2,040 test games with 3 computer players, the player who got the best county at the deal won 33.6% of the games. An even game gives 33.3%. The numbers are in `research/balance_report.txt`.
+**Why one large county does not decide the game.** Miami-Dade County has 349 times the population of Liberty County, and it is worth 8 points against 1 point. On each board the best county is worth 2.4 average counties or less, and it has 1.8% to 13.5% of the value of the board. In 2,040 test games with 3 computer players, the player who got the best county at the deal won 33.0% of the games. An even game gives 33.3%. The numbers are in `research/balance_report.txt`.
 
-Point at a county to see its data and its points. The **Value** button colors the map by county value.
+Point at a county to see its data and its points. The **Value** button colors the map by county value. The **Land** button colors the map by land type: forest and wetland, farm, city, or open land.
 
 ## Boards
 
@@ -76,7 +80,7 @@ A state has a board if it has 15 to 100 areas and 9 of 10 or more are named "Cou
 | Regions | Counties are grouped by position (k-means on county centers), then repaired so that each region is one connected piece. |
 | Bonus | `0.4 x counties + 0.4 x border counties`, rounded. This is a first estimate. |
 | Satellite image | One image for each board from USGS The National Map, with the same longitude and latitude box as the board and its margin. The board file gives the box and the numbers of the map projection. |
-| County data | Population, median household income, resource output and water area of each county, from `research/county_data.csv`. `tools/build_county_data.py` makes this file from public files of the US Census Bureau and the US Bureau of Economic Analysis. `research/README.md` gives the sources, the data years and the limits. |
+| County data | Population, median household income, resource output, water area and land cover of each county, from `research/county_data.csv`. `tools/build_county_data.py` makes this file from public files of the US Census Bureau, the US Bureau of Economic Analysis and the USDA National Agricultural Statistics Service. `research/README.md` gives the sources, the data years and the limits. |
 
 The regions are calculated groups. They are not official regions. The 8 Florida region names are from a hand-made file, `tools/region_names.json`. The other states use compass names.
 
@@ -146,7 +150,7 @@ To play from a local copy, run `python -m http.server 4173 --directory docs --bi
 
 ## Data
 
-County boundaries, the county neighbor list, population and income are from the US Census Bureau. Resource output is from the US Bureau of Economic Analysis. The satellite and aerial images are from USDA and USGS, The National Map: Orthoimagery. These agencies do not endorse or certify this game.
+County boundaries, the county neighbor list, population and income are from the US Census Bureau. Resource output is from the US Bureau of Economic Analysis. Land cover is from the Cropland Data Layer of the USDA National Agricultural Statistics Service. The satellite and aerial images are from USDA and USGS, The National Map: Orthoimagery. These agencies do not endorse or certify this game.
 
 ## License
 
