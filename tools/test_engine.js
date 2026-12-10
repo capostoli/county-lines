@@ -194,4 +194,259 @@ for (const id of Object.keys(boards)) {
   console.log(board.name + ': ' + board.territories.length + ' territories, ' + board.links.length + ' links, ' + board.regions.length + ' regions');
   console.table(stats);
 }
+
+/* ---------------------------------------------------------------------------------------
+   Checks for the Realistic setting. They were added on 2026-12-10. No check above this
+   line was changed. */
+const classicChecks = checks;
+const D = require(path.resolve(__dirname, 'classic_digest.js'));
+const baseline = require(path.resolve(__dirname, 'classic_baseline.json'));
+const REAL = E.REAL;
+
+function mkGame(board, P, seed, share, mode) {
+  const opts = { players: Array.from({ length: P }, (_, i) => ({ name: 'P' + i, ai: true })), seed, goalShare: share };
+  if (mode) opts.mode = mode;
+  return E.newGame(board, opts);
+}
+function median(list) {
+  const a = list.slice().sort((x, y) => x - y);
+  return a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2;
+}
+function isCount(v) { return v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0); }
+
+// The classic game is the same game as before the Realistic setting.
+function checkClassicSame(board) {
+  ok(baseline.boards[board.id] !== undefined, 'the classic baseline has board ' + board.id);
+  ok(JSON.stringify(D.digest(E, board)) === JSON.stringify(baseline.boards[board.id]), board.name + ': the classic game is the same as the baseline');
+  const a = mkGame(board, 3, 7, 1);
+  ok(a.mode === 'classic', 'a game with no mode is a classic game');
+  ok(JSON.stringify(a) === JSON.stringify(mkGame(board, 3, 7, 1, 'classic')), 'mode classic is the default');
+  assert.throws(() => mkGame(board, 3, 7, 1, 'other')); checks++;
+  // A game that an older page saved has no mode. It continues as a classic game.
+  const old = JSON.parse(JSON.stringify(mkGame(board, 3, 9, 1)));
+  const now = JSON.parse(JSON.stringify(old));
+  delete old.mode;
+  for (let k = 0; k < 400 && now.phase !== 'over'; k++) {
+    const actOld = E.ai(old, board);
+    ok(JSON.stringify(actOld) === JSON.stringify(E.ai(now, board)), 'a saved game with no mode gets the classic move');
+    ok(JSON.stringify(E.apply(old, board, actOld)) === JSON.stringify(E.apply(now, board, actOld)), 'a saved game with no mode gets the classic result');
+  }
+  ok(E.income(old, board, 0).value === undefined && E.income(old, board, 0).base === Math.max(3, Math.floor(E.income(old, board, 0).owned / 3)), 'a saved game with no mode has the classic income');
+}
+
+// The county data in the board file, and the game values that the engine makes from it.
+function checkCountyData(board) {
+  const n = board.territories.length;
+  const S = E.stats(board);
+  ok(S.ok, board.name + ' has county data');
+  ok(board.data && typeof board.data.source === 'string' && board.data.source.length > 0, 'the board names the source of the county data');
+  const miss = { pop: 0, inc: 0, res: 0 };
+  board.territories.forEach(t => {
+    ok(/^[0-9]{5}$/.test(t.id), 'county id of ' + t.name);
+    for (const k of ['pop', 'inc', 'res', 'farm', 'mine', 'water']) ok(k in t && isCount(t[k]), k + ' of ' + t.name + ' is a number or null');
+    if (t.res !== null && t.farm !== null && t.mine !== null) ok(Math.abs(t.res - t.farm - t.mine) <= 1, 'resource output of ' + t.name + ' is the farm part plus the mine part');
+    ok(t.sqmi > 0, 'land area of ' + t.name);
+    for (const k of ['pop', 'inc', 'res']) if (t[k] === null) miss[k]++;
+    if (t.pop !== null) ok(Number.isInteger(t.pop) && t.pop > 0 && t.pop < 2e7, 'population of ' + t.name + ' is plausible: ' + t.pop);
+    if (t.inc !== null) ok(Number.isInteger(t.inc) && t.inc > 10000 && t.inc < 400000, 'income of ' + t.name + ' is plausible: ' + t.inc);
+  });
+  const medPop = median(board.territories.map(t => t.pop).filter(v => v > 0));
+  const medInc = median(board.territories.map(t => t.inc).filter(v => v > 0));
+  const medLand = median(board.territories.map(t => t.sqmi));
+  const medRes = median(board.territories.map(t => t.res).filter(v => v > 0));
+  ok(S.med.pop === medPop && S.med.inc === medInc && S.med.sqmi === medLand && S.med.res === medRes, 'the medians of the board');
+  let total = 0;
+  board.territories.forEach((t, i) => {
+    ok(Number.isInteger(S.people[i]) && S.people[i] >= REAL.peopleMin && S.people[i] <= REAL.peopleMax, 'people points of ' + t.name);
+    ok([0, 1, 2].includes(S.wealth[i]), 'wealth points of ' + t.name);
+    ok(Number.isInteger(S.resources[i]) && S.resources[i] >= 0 && S.resources[i] <= REAL.resourceMax, 'resource points of ' + t.name);
+    ok(S.value[i] === S.people[i] + S.wealth[i] + S.resources[i], 'value of ' + t.name + ' is the sum of its parts');
+    ok(S.garrison[i] === S.people[i], 'garrison of ' + t.name);
+    ok(S.large[i] === (t.sqmi >= REAL.largeRatio * medLand), 'large mark of ' + t.name);
+    if (t.pop !== null) {
+      // The people scale is a logarithm: a county with more people never has fewer points.
+      const want = Math.max(REAL.peopleMin, Math.min(REAL.peopleMax, Math.round(2 + Math.log2(t.pop / medPop) / REAL.peopleStep)));
+      ok(S.people[i] === want, 'people points of ' + t.name + ' follow the population');
+    } else ok(S.people[i] === 2, 'a county with no population value gets the middle level');
+    if (t.inc !== null) ok(S.wealth[i] === (t.inc < REAL.wealthLow * medInc ? 0 : t.inc >= REAL.wealthHigh * medInc ? 2 : 1), 'wealth points of ' + t.name + ' follow the income');
+    else ok(S.wealth[i] === 1, 'a county with no income value gets the middle level');
+    const output = t.res > 0 ? (t.res >= REAL.outputTwo * medRes ? 2 : t.res >= REAL.outputOne * medRes ? 1 : 0) : 0;
+    const wet = t.water > 0 && t.water >= REAL.waterShare * (t.water + t.sqmi) ? 1 : 0;
+    ok(S.output[i] === output && S.wet[i] === wet && S.resources[i] === Math.min(REAL.resourceMax, output + wet), 'resource points of ' + t.name + ' follow the output and the water share');
+    total += S.value[i];
+  });
+  ok(S.total === total && Math.abs(S.mean - total / n) < 1e-9, 'value total');
+  // The cap: no county is worth more than 8 points, and the best county is a small part of the board.
+  const cap = REAL.peopleMax + 2 + REAL.resourceMax;
+  ok(S.max <= cap, 'no county is above the value cap');
+  ok(S.max <= 3 * S.mean, board.name + ': the best county (' + S.max + ' points) is worth 3 average counties or less (mean ' + S.mean.toFixed(2) + ')');
+  // More people never give fewer people points, and more income never gives fewer wealth points.
+  const byPop = board.territories.map((t, i) => i).filter(i => board.territories[i].pop !== null).sort((a, b) => board.territories[a].pop - board.territories[b].pop);
+  for (let k = 1; k < byPop.length; k++) ok(S.people[byPop[k]] >= S.people[byPop[k - 1]], 'people points rise with the population');
+  const byInc = board.territories.map((t, i) => i).filter(i => board.territories[i].inc !== null).sort((a, b) => board.territories[a].inc - board.territories[b].inc);
+  for (let k = 1; k < byInc.length; k++) ok(S.wealth[byInc[k]] >= S.wealth[byInc[k - 1]], 'wealth points rise with the income');
+  // A county with no value in the data gets the middle level of each part.
+  {
+    const copy = JSON.parse(JSON.stringify(board));
+    Object.assign(copy.territories[0], { pop: null, inc: null, res: null, farm: null, mine: null, water: 0 });
+    const C = E.stats(copy);
+    ok(C.ok && C.people[0] === 2 && C.wealth[0] === 1 && C.resources[0] === 0 && C.value[0] === 3 && C.garrison[0] === 2, 'a county with no data gets 2 people points, 1 wealth point and no resource point');
+    const s = E.newGame(copy, { players: [{ name: 'a', ai: true }, { name: 'b', ai: true }], seed: 3, mode: 'realistic' });
+    ok(s.mode === 'realistic' && s.armies[0] >= 2, 'a realistic game starts on a board that has a county with no data');
+  }
+  // A board file with no county data: the classic game works, and the realistic game is refused.
+  {
+    const bare = JSON.parse(JSON.stringify(board));
+    delete bare.data;
+    bare.territories.forEach(t => { for (const k of ['pop', 'inc', 'res', 'farm', 'mine', 'water']) delete t[k]; });
+    ok(!E.stats(bare).ok, 'a board with no county data is not ready for the realistic game');
+    assert.throws(() => E.newGame(bare, { players: [{ name: 'a', ai: true }, { name: 'b', ai: true }], seed: 3, mode: 'realistic' })); checks++;
+    ok(E.newGame(bare, { players: [{ name: 'a', ai: true }, { name: 'b', ai: true }], seed: 3 }).mode === 'classic', 'the classic game starts on a board with no county data');
+  }
+  return { missing: miss, mean: S.mean, max: S.max, large: S.large.filter(Boolean).length, topShare: S.max / total };
+}
+
+function checkRealistic(board) {
+  const T = E.topo(board);
+  const n = T.n;
+  const S = E.stats(board);
+
+  // Deal: equal counties, equal armies, almost equal value.
+  let worstSpread = 0;
+  for (let P = 2; P <= 5; P++) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = mkGame(board, P, 500 + 10 * seed + P, 1, 'realistic');
+      ok(s.mode === 'realistic', 'the state keeps the mode');
+      invariants(s, board, 'realistic deal ' + P);
+      const c = E.counts(s);
+      const terr = c.map(x => x.territories);
+      ok(Math.max(...terr) - Math.min(...terr) <= 1, 'realistic deal is fair for ' + P + ' players: ' + terr);
+      ok(new Set(c.map(x => x.armies)).size === 1, 'each player starts with the same number of armies: ' + c.map(x => x.armies));
+      for (let i = 0; i < n; i++) ok(s.armies[i] >= S.garrison[i], 'a county starts with its garrison or more');
+      const value = s.players.map((_, p) => E.income(s, board, p).value);
+      const spread = Math.max(...value) - Math.min(...value);
+      worstSpread = Math.max(worstSpread, spread);
+      ok(spread <= S.max, 'start value differs by one county at most: ' + value);
+      // The P best counties go to P different players.
+      const best = board.territories.map((_, i) => i).sort((a, b) => S.value[b] - S.value[a]);
+      if (S.value[best[P - 1]] > S.value[best[P]]) ok(new Set(best.slice(0, P).map(i => s.owner[i])).size === P, 'each player gets one of the ' + P + ' best counties');
+      const inc = E.income(s, board, 0);
+      ok(s.turn === 0 && s.phase === 'reinforce' && s.toPlace === inc.total, 'first income of the realistic game');
+      ok(inc.base === Math.max(3, Math.floor(inc.value / REAL.valuePerArmy)) && inc.total === inc.base + inc.bonus, 'realistic income formula');
+    }
+  }
+  ok(JSON.stringify(mkGame(board, 3, 7, 1, 'realistic')) === JSON.stringify(mkGame(board, 3, 7, 1, 'realistic')), 'a seed repeats in the realistic game');
+  ok(JSON.stringify(mkGame(board, 3, 7, 1, 'realistic')) !== JSON.stringify(mkGame(board, 3, 8, 1, 'realistic')), 'seeds differ in the realistic game');
+
+  // Income: the value of the counties counts, and a complete region adds its bonus.
+  {
+    const s = mkGame(board, 2, 5, 1, 'realistic');
+    T.members[0].forEach(i => { s.owner[i] = 0; });
+    const inc = E.income(s, board, 0);
+    let value = 0;
+    s.owner.forEach((o, i) => { if (o === 0) value += S.value[i]; });
+    ok(inc.value === value, 'income counts the value of the counties that the player holds');
+    ok(inc.regions.includes(0) && inc.bonus >= board.regions[0].bonus && inc.total === inc.base + inc.bonus, 'region bonus counts in the realistic game');
+    // The classic game on the same position does not use the value.
+    const classic = Object.assign({}, s, { mode: 'classic' });
+    ok(E.income(classic, board, 0).base === Math.max(3, Math.floor(inc.owned / 3)), 'the classic income does not use the county data');
+  }
+
+  // Dice: an attack on a large county uses 2 dice at most. All other attacks use 3 at most.
+  {
+    const s = mkGame(board, 2, 61, 1, 'realistic');
+    while (s.phase === 'reinforce') E.apply(s, board, E.ai(s, board));
+    let large = 0, normal = 0;
+    for (let to = 0; to < n; to++) {
+      const from = T.nbrs[to][0];
+      s.owner[from] = 0; s.owner[to] = 1; s.armies[from] = 9; s.armies[to] = 9;
+      s.pending = null;
+      const before = total(s);
+      const ev = E.apply(s, board, { type: 'attack', from, to });
+      const want = S.large[to] ? REAL.largeDice : 3;
+      ok(E.attackDice(s, board, to) === want && ev.a.length === want && ev.d.length === 2, 'attack dice on ' + board.territories[to].name);
+      ok((ev.limit === REAL.largeDice) === S.large[to], 'the event marks an attack on a large county');
+      ok(ev.aLoss + ev.dLoss === 2 && before - total(s) === 2, 'losses in the realistic game');
+      if (S.large[to]) large++; else normal++;
+      // The same attack in a classic game always uses 3 dice.
+      const c = Object.assign({}, s, { mode: 'classic', armies: s.armies.slice(), owner: s.owner.slice() });
+      c.armies[from] = 9; c.armies[to] = 9; c.owner[to] = 1;
+      ok(E.apply(c, board, { type: 'attack', from, to }).a.length === 3, 'a classic attack uses 3 dice on ' + board.territories[to].name);
+    }
+    ok(large === S.large.filter(Boolean).length && large + normal === n, 'each county was attacked one time');
+  }
+
+  // Illegal actions are refused in the realistic game too.
+  {
+    const s = mkGame(board, 2, 11, 1, 'realistic');
+    const mine = s.owner.indexOf(0);
+    const theirs = s.owner.indexOf(1);
+    assert.throws(() => E.apply(s, board, { type: 'place', t: theirs, n: 1 })); checks++;
+    assert.throws(() => E.apply(s, board, { type: 'place', t: mine, n: s.toPlace + 1 })); checks++;
+    assert.throws(() => E.apply(s, board, { type: 'attack', from: mine, to: theirs })); checks++;
+    assert.throws(() => E.apply(s, board, { type: 'endTurn' })); checks++;
+  }
+
+  // A saved realistic game continues as the same realistic game.
+  {
+    const live = mkGame(board, 3, 77, 0.75, 'realistic');
+    for (let k = 0; k < 60 && live.phase !== 'over'; k++) E.apply(live, board, E.ai(live, board));
+    const saved = JSON.parse(JSON.stringify(live));
+    ok(saved.mode === 'realistic', 'a saved game keeps the mode');
+    for (let k = 0; k < 300 && live.phase !== 'over'; k++) {
+      const act = E.ai(live, board);
+      ok(JSON.stringify(act) === JSON.stringify(E.ai(saved, board)), 'a saved realistic game gets the same move');
+      ok(JSON.stringify(E.apply(live, board, act)) === JSON.stringify(E.apply(saved, board, act)), 'a saved realistic game gets the same result');
+    }
+    ok(JSON.stringify(live) === JSON.stringify(saved), 'the saved game and the live game stay equal');
+  }
+
+  // Full realistic games between computer players end with one winner.
+  const stats = [];
+  for (const share of [0.75, 1]) {
+    for (let P = 2; P <= 5; P++) {
+      const rounds = [];
+      for (let seed = 1; seed <= 25; seed++) {
+        const s = mkGame(board, P, seed * 1000 + P, share, 'realistic');
+        let steps = 0;
+        while (s.phase !== 'over') {
+          const act = E.ai(s, board);
+          const before = total(s);
+          const ev = E.apply(s, board, act);
+          if (ev.type === 'attack') {
+            ok(ev.a.length <= E.attackDice(s, board, ev.to), 'dice limit in a game');
+            ok(before - total(s) === ev.aLoss + ev.dLoss, 'army count changes by the losses only');
+          } else if (ev.type === 'endTurn') {
+            ok(total(s) === before && s.toPlace === E.income(s, board, s.turn).total, 'income at the start of a turn');
+          }
+          steps++;
+          if (steps % 50 === 0) invariants(s, board, 'realistic game ' + P + '/' + seed);
+          if (steps > 400000) assert.fail('realistic game did not end: ' + P + ' players, seed ' + seed + ', share ' + share + ', round ' + s.round);
+        }
+        invariants(s, board, 'realistic game end ' + P + '/' + seed);
+        const own = E.counts(s)[s.winner].territories;
+        ok(own >= s.goal || s.players.filter(p => p.alive).length === 1, 'winner meets the goal in the realistic game');
+        rounds.push(s.round);
+      }
+      rounds.sort((a, b) => a - b);
+      stats.push({ goal: share === 1 ? 'all' : '75%', players: P, games: rounds.length, medianRounds: rounds[12], maxRounds: rounds[24] });
+    }
+  }
+  return { stats, worstSpread };
+}
+
+const coverage = [];
+for (const id of Object.keys(boards)) {
+  const board = boards[id];
+  checkClassicSame(board);
+  const data = checkCountyData(board);
+  const real = checkRealistic(board);
+  coverage.push({ board: board.abbr, counties: board.territories.length, noPop: data.missing.pop, noIncome: data.missing.inc, noOutput: data.missing.res,
+    meanValue: Number(data.mean.toFixed(2)), maxValue: data.max, bestCountyShare: (100 * data.topShare).toFixed(1) + '%', large: data.large, startValueSpread: real.worstSpread });
+  console.log(board.name + ', realistic game');
+  console.table(real.stats);
+}
+console.log('County data and game values, each board');
+console.table(coverage);
+console.log('Checks that existed before the Realistic setting: ' + classicChecks + '. Checks for the Realistic setting: ' + (checks - classicChecks) + '.');
 console.log('PASS: ' + checks + ' checks');

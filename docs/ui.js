@@ -57,6 +57,17 @@
   function pname(p) { return ui.state.players[p].name; }
   function slotOf(p) { return ui.state.players[p].slot; }
   function tname(i) { return ui.board.territories[i].name; }
+  // The realistic game: the real county data changes the game. All other games are classic games.
+  function isReal() { return !!ui.state && ui.state.mode === 'realistic'; }
+  function whole(n) { return Math.round(n).toLocaleString('en-US'); }
+  function dollars(n) { return '$' + whole(n); }
+  // An amount that the data gives in thousands of dollars.
+  function bigDollars(thousands) {
+    var v = thousands * 1000;
+    if (v >= 1e9) return '$' + f1(v / 1e9) + ' billion';
+    if (v >= 1e6) return '$' + whole(v / 1e6) + ' million';
+    return dollars(v);
+  }
 
   function shapePath(shape, r) {
     var a, k, pts;
@@ -96,6 +107,16 @@
     board.territories.forEach(function (t, i) {
       ui.paths.push(svgEl('path', { d: t.d, 'data-i': i, tabindex: '0', role: 'button' }, gLand));
     });
+    var real = isReal();
+    if (real) {
+      // Line texture on each large county: an attack on it uses fewer dice.
+      var S = E.stats(board);
+      var defs = svgEl('defs', {}, svg);
+      var pat = svgEl('pattern', { id: 'hatchFill', width: '9', height: '9', patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+      svgEl('line', { 'class': 'hatch-line', x1: '0', y1: '0', x2: '0', y2: '9' }, pat);
+      var gHatch = svgEl('g', { 'aria-hidden': 'true' }, svg);
+      board.territories.forEach(function (t, i) { if (S.large[i]) svgEl('path', { 'class': 'hatch', d: t.d }, gHatch); });
+    }
     svgEl('path', { 'class': 'coast', d: board.outline }, svg);
     svgEl('path', { 'class': 'region-lines', d: board.regionLines }, svg);
     board.links.forEach(function (l) {
@@ -119,8 +140,12 @@
     });
 
     $('edition').innerHTML = '<b>' + esc(board.name) + '</b> &middot; ' + board.territories.length + ' counties &middot; ' +
-      board.regions.length + ' regions &middot; ' + board.links.length + ' borders';
+      board.regions.length + ' regions &middot; ' + board.links.length + ' borders' + (real ? ' &middot; realistic rules' : '');
     $('sourceText').textContent = 'Counties: ' + board.source + '.';
+    $('viewValue').hidden = !real;
+    $('largeKey').hidden = !real;
+    $('largeText').textContent = 'Large county: an attack on it uses ' + E.REAL.largeDice + ' dice at most';
+    $('rulesList').innerHTML = real ? realRulesHtml() : classicRules;
     applyViewBox();
   }
 
@@ -186,7 +211,9 @@
       if (ui.sel != null && s.phase === 'attack') E.attackTargets(s, b, ui.sel).forEach(function (u) { opt[u] = true; });
       if (ui.sel != null && s.phase === 'fortify') E.fortifyTargets(s, b, ui.sel).forEach(function (u) { opt[u] = true; });
     }
-    svg.setAttribute('class', (ui.view === 'regions' ? 'view-regions' : '') + (svg.classList.contains('panning') ? ' panning' : ''));
+    var real = isReal();
+    var S = real ? E.stats(b) : null;
+    svg.setAttribute('class', (ui.view === 'regions' ? 'view-regions' : ui.view === 'value' && real ? 'view-value' : '') + (svg.classList.contains('panning') ? ' panning' : ''));
     b.territories.forEach(function (t, k) {
       var slot = slotOf(s.owner[k]);
       var dim = ui.hoverRegion != null ? t.region !== ui.hoverRegion
@@ -197,8 +224,10 @@
       if (k === ui.tgt) cls += ' tgt';
       if (can[k]) cls += ' can';
       if (dim) cls += ' dim';
+      if (real) cls += ' v' + S.value[k];
       ui.paths[k].setAttribute('class', cls);
-      ui.paths[k].setAttribute('aria-label', t.full + ', ' + pname(s.owner[k]) + ', ' + armiesText(s.armies[k]));
+      ui.paths[k].setAttribute('aria-label', t.full + ', ' + pname(s.owner[k]) + ', ' + armiesText(s.armies[k]) +
+        (real ? ', value ' + S.value[k] + (S.large[k] ? ', large county' : '') : ''));
 
       var bd = ui.badges[k], shown = ui.shown[k];
       bd.g.setAttribute('class', 'badge o' + slot + (dim ? ' dim' : ''));
@@ -288,7 +317,8 @@
         [1, 5, 'all'].map(function (n) {
           return '<button type="button" id="amt' + n + '" data-act="amount" data-n="' + n + '" aria-pressed="' + (ui.amount === n) + '">' + (n === 'all' ? 'All' : n) + '</button>';
         }).join('') + '</div></div>');
-      h.push('<p class="fine">Income this turn: ' + inc.base + ' for ' + inc.owned + ' counties' +
+      h.push('<p class="fine">Income this turn: ' + inc.base + ' for ' +
+        (isReal() ? inc.value + ' value points in ' + inc.owned + ' counties' : inc.owned + ' counties') +
         (inc.bonus ? ', plus ' + inc.bonus + ' for ' + inc.regions.map(function (r) { return esc(b.regions[r].name); }).join(', ') : '') + '.</p>');
     } else if (s.phase === 'attack') {
       var showRoll = ui.lastRoll && (s.pending || (ui.lastRoll.from === ui.sel && ui.lastRoll.to === ui.tgt));
@@ -304,6 +334,7 @@
       } else {
         if (showRoll) h.push(battleHtml(ui.lastRoll));
         h.push('<p class="say"><b>' + esc(tname(ui.sel)) + '</b> (' + s.armies[ui.sel] + ') attacks <b>' + esc(tname(ui.tgt)) + '</b> (' + s.armies[ui.tgt] + ').</p>');
+        if (E.attackDice(s, b, ui.tgt) < 3) h.push('<p class="fine">' + esc(tname(ui.tgt)) + ' is a large county. The attacker rolls ' + E.attackDice(s, b, ui.tgt) + ' dice at most.</p>');
         h.push('<div class="actions"><button type="button" class="btn primary" id="rollBtn" data-act="roll">Roll again</button>' +
           '<button type="button" class="btn" id="blitzBtn" data-act="blitz">Roll to the end</button></div>');
       }
@@ -380,6 +411,8 @@
     if (!(ui.state.phase === 'over' && ui.bannerClosed)) renderBanner();
     $('viewOwners').setAttribute('aria-pressed', ui.view === 'owners');
     $('viewRegions').setAttribute('aria-pressed', ui.view === 'regions');
+    $('viewValue').setAttribute('aria-pressed', ui.view === 'value');
+    $('valueKey').hidden = !(ui.view === 'value' && isReal());
     if (active && $(active) && $(active) !== document.activeElement) $(active).focus();
   }
 
@@ -615,6 +648,7 @@
 
   $('viewOwners').addEventListener('click', function () { ui.view = 'owners'; save(); render(); });
   $('viewRegions').addEventListener('click', function () { ui.view = 'regions'; save(); render(); });
+  $('viewValue').addEventListener('click', function () { if (isReal()) ui.view = 'value'; save(); render(); });
   $('zoomIn').addEventListener('click', function () { zoomCenter(1.5); });
   $('zoomOut').addEventListener('click', function () { zoomCenter(1 / 1.5); });
   $('zoomFit').addEventListener('click', function () {
@@ -714,7 +748,9 @@
   function showTip(i, cx, cy) {
     var s = ui.state, t = ui.board.territories[i], reg = ui.board.regions[t.region];
     tip.innerHTML = '<b>' + esc(t.full) + '</b>' + esc(pname(s.owner[i])) + ' &middot; ' + armiesText(s.armies[i]) +
-      '<br>' + esc(reg.name) + ' region (+' + reg.bonus + ') &middot; ' + t.sqmi.toLocaleString('en-US') + ' sq mi';
+      '<br>' + esc(reg.name) + ' region (+' + reg.bonus + ') &middot; ' + t.sqmi.toLocaleString('en-US') + ' sq mi' +
+      (isReal() ? factsHtml(i) : '');
+    tip.className = isReal() ? 'tip wide' : 'tip';
     tip.hidden = false;
     var r = sheet.getBoundingClientRect();
     var x = cx - r.left + 16, y = cy - r.top + 16;
@@ -722,6 +758,46 @@
     if (y + tip.offsetHeight > r.height - 8) y = cy - r.top - tip.offsetHeight - 12;
     tip.style.left = Math.max(8, x) + 'px';
     tip.style.top = Math.max(8, y) + 'px';
+  }
+
+  // The real data of county i and the game values that come from the data (realistic game).
+  function factsHtml(i) {
+    var b = ui.board, t = b.territories[i], S = E.stats(b), R = E.REAL;
+    var none = 'no data, middle level';
+    var res = [];
+    if (t.farm != null && t.mine != null) res.push('farms ' + bigDollars(t.farm), 'mines ' + bigDollars(t.mine));
+    else if (t.res != null) res.push('output ' + bigDollars(t.res));
+    else res.push('output: no data');
+    if (t.water > 0) res.push('water ' + whole(t.water) + ' sq mi (' + Math.round(100 * t.water / (t.water + t.sqmi)) + '% of the area)');
+    var rows = [
+      ['People', t.pop != null ? whole(t.pop) : none, S.people[i]],
+      ['Income', t.inc != null ? dollars(t.inc) + ' for a household' : none, S.wealth[i]],
+      ['Resources', res.join(', '), S.resources[i]]
+    ];
+    var h = '<table class="facts">' + rows.map(function (r) {
+      return '<tr><th scope="row">' + r[0] + '</th><td>' + esc(r[1]) + '</td><td class="pts">' + r[2] + '</td></tr>';
+    }).join('') +
+      '<tr class="sum"><th scope="row">Value</th><td>1 army for each ' + R.valuePerArmy + ' points</td><td class="pts">' + S.value[i] + '</td></tr></table>';
+    if (S.large[i]) h += '<span class="note">Large county: an attack on it uses ' + R.largeDice + ' dice at most.</span>';
+    return h;
+  }
+
+  var classicRules = $('rulesList').innerHTML;
+  function realRulesHtml() {
+    var R = E.REAL;
+    return [
+      'Each county has a value of 1 to 8 points. The value is the sum of three parts. Each part compares the county with the median county of the state.',
+      'People: 1 to ' + R.peopleMax + ' points for the population. Below 1/2 of the median: 1 point. Below 2 times the median: 2 points. Below 8 times the median: 3 points. 8 times the median or more: 4 points.',
+      'Income: 0 to 2 points for the median household income. Below ' + R.wealthLow + ' times the median: 0 points. ' + R.wealthHigh + ' times the median or more: 2 points. Between them: 1 point.',
+      'Resources: 0 to ' + R.resourceMax + ' points. The yearly output of farms, forests and fisheries plus mines and wells gives 1 point at ' + R.outputOne + ' times the median and 2 points at ' + R.outputTwo + ' times the median. Water on 1/3 or more of the county area gives 1 point.',
+      'Deal. The counties are dealt in bands of equal value, thus each player starts with almost the same total value. A county starts with 1 army for each people point. Then each player gets armies up to the same total.',
+      'Reinforce. You get 1 army for each ' + R.valuePerArmy + ' value points that you hold (3 armies minimum), plus the bonus of each region that you hold fully.',
+      'Attack. The dice rules are those of the classic game, with one change: an attack on a large county uses ' + R.largeDice + ' dice at most. A large county has ' + R.largeRatio + ' times the land area of the median county, or more. The map shows it with a line texture.',
+      'Fortify. Move armies one time between two of your counties that a path through your counties connects. Then your turn ends.',
+      'You win when you hold the number of counties that the game goal gives, or when you are the last player.',
+      'Point at a county to see its data. The Value button colors the map by county value.',
+      'County data: ' + ui.board.data.source + '.'
+    ].map(function (line) { return '<li>' + esc(line) + '</li>'; }).join('');
   }
 
   // ------------------------------------------------------------- new game
@@ -745,12 +821,20 @@
         '</select></div>';
     }).join('');
     $('setFast').checked = ui.fast;
+    $('setMode').value = isReal() ? 'realistic' : 'classic';
+    modeHint();
     $('setupError').textContent = '';
     if (setup.showModal) { if (!setup.open) setup.showModal(); } else setup.setAttribute('open', '');
   }
   function closeSetup() {
     if (setup.close) setup.close(); else setup.removeAttribute('open');
   }
+  function modeHint() {
+    $('modeHint').textContent = $('setMode').value === 'realistic'
+      ? 'Realistic: the population, income, resources and land area of each county change the game. See Rules in the side column.'
+      : 'Classic: all counties are equal.';
+  }
+  $('setMode').addEventListener('change', modeHint);
   $('setupCancel').addEventListener('click', closeSetup);
   $('setupForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -764,11 +848,16 @@
       return;
     }
     var id = $('setBoard').value;
+    var mode = $('setMode').value === 'realistic' ? 'realistic' : 'classic';
     $('setupError').textContent = BOARDS[id] ? '' : 'The board loads now.';
     ensureBoard(id, function () {
+      if (mode === 'realistic' && !E.stats(BOARDS[id]).ok) {
+        $('setupError').textContent = 'This board has no county data. Select Classic rules, or select a different board.';
+        return;
+      }
       ui.fast = $('setFast').checked;
       closeSetup();
-      startGame(id, players, Number($('setGoal').value));
+      startGame(id, players, Number($('setGoal').value), mode);
     }, function () {
       $('setupError').textContent = 'The board file did not load. Check the connection, then try again, or select a different board.';
     });
@@ -790,10 +879,11 @@
     try { return crypto.getRandomValues(new Uint32Array(1))[0] || 1; } catch (e) { return (Date.now() % 4294967295) || 1; }
   }
 
-  function startGame(boardId, players, goalShare) {
+  function startGame(boardId, players, goalShare, mode) {
     clearTimeout(ui.timer);
     ui.board = BOARDS[boardId];
-    ui.state = E.newGame(ui.board, { players: players, seed: randomSeed(), goalShare: goalShare });
+    ui.state = E.newGame(ui.board, { players: players, seed: randomSeed(), goalShare: goalShare, mode: mode === 'realistic' ? 'realistic' : 'classic' });
+    if (ui.view === 'value' && !isReal()) ui.view = 'owners';
     ui.sel = null; ui.tgt = null; ui.lastRoll = null; ui.flash = null; ui.msg = '';
     ui.bannerClosed = false;
     ui.log = [];
@@ -807,10 +897,12 @@
     if (!data || data.v !== 1 || !data.state || data.state.v !== 1) return false;
     var board = BOARDS[data.state.boardId];
     if (!board || !Array.isArray(data.state.owner) || data.state.owner.length !== board.territories.length) return false;
+    // A saved game with no mode is a classic game: an older page saved it.
+    if (data.state.mode === 'realistic' && !E.stats(board).ok) return false;
     ui.board = board;
     ui.state = data.state;
     ui.log = Array.isArray(data.log) ? data.log : [];
-    ui.view = data.view === 'regions' ? 'regions' : 'owners';
+    ui.view = data.view === 'regions' ? 'regions' : data.view === 'value' && isReal() ? 'value' : 'owners';
     ui.fast = !!data.fast;
     ui.amount = data.amount === 'all' || data.amount === 5 ? data.amount : 1;
     ui.sel = null; ui.tgt = null; ui.lastRoll = null; ui.flash = null; ui.msg = '';

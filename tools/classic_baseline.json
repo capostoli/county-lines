@@ -1,0 +1,685 @@
+{
+ "note": "Made on 2026-12-10 from docs/engine.js and docs/boards at commit 5dbaab2, before the Realistic setting was added.",
+ "boards": {
+  "12": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 13,
+    "steps": 447,
+    "hash": 167834328
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 1,
+    "round": 24,
+    "steps": 903,
+    "hash": 2570542656
+   }
+  ],
+  "16": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 19,
+    "steps": 486,
+    "hash": 3619827906
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 3,
+    "round": 37,
+    "steps": 1051,
+    "hash": 1013462250
+   }
+  ],
+  "18": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 36,
+    "steps": 1278,
+    "hash": 1946373071
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 1,
+    "round": 63,
+    "steps": 2692,
+    "hash": 891744124
+   }
+  ],
+  "19": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 33,
+    "steps": 1255,
+    "hash": 976549117
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 32,
+    "steps": 1427,
+    "hash": 129855330
+   }
+  ],
+  "23": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 24,
+    "steps": 371,
+    "hash": 3719344330
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 27,
+    "steps": 549,
+    "hash": 826650012
+   }
+  ],
+  "24": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 12,
+    "steps": 205,
+    "hash": 3426233037
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 1,
+    "round": 49,
+    "steps": 1081,
+    "hash": 3643558700
+   }
+  ],
+  "26": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 18,
+    "steps": 694,
+    "hash": 241974397
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 2,
+    "round": 29,
+    "steps": 1193,
+    "hash": 2003635599
+   }
+  ],
+  "27": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 21,
+    "steps": 833,
+    "hash": 2698120994
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 23,
+    "steps": 932,
+    "hash": 3688492243
+   }
+  ],
+  "28": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 25,
+    "steps": 887,
+    "hash": 1186624447
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 2,
+    "round": 33,
+    "steps": 1215,
+    "hash": 4213330321
+   }
+  ],
+  "30": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 28,
+    "steps": 780,
+    "hash": 2188067937
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 38,
+    "steps": 1179,
+    "hash": 1003248457
+   }
+  ],
+  "31": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 17,
+    "steps": 639,
+    "hash": 1487169192
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 3,
+    "round": 26,
+    "steps": 1055,
+    "hash": 427689590
+   }
+  ],
+  "32": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 9,
+    "steps": 158,
+    "hash": 1798265029
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 30,
+    "steps": 532,
+    "hash": 3143545269
+   }
+  ],
+  "34": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 26,
+    "steps": 493,
+    "hash": 1982265930
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 22,
+    "steps": 481,
+    "hash": 3949598486
+   }
+  ],
+  "35": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 51,
+    "steps": 1042,
+    "hash": 1319196538
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 34,
+    "steps": 822,
+    "hash": 3804618155
+   }
+  ],
+  "36": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 19,
+    "steps": 627,
+    "hash": 51962922
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 2,
+    "round": 39,
+    "steps": 1367,
+    "hash": 3153710296
+   }
+  ],
+  "37": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 35,
+    "steps": 1456,
+    "hash": 3111447684
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 1,
+    "round": 26,
+    "steps": 1161,
+    "hash": 830587362
+   }
+  ],
+  "38": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 17,
+    "steps": 493,
+    "hash": 1971204466
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 1,
+    "round": 48,
+    "steps": 1499,
+    "hash": 1908550854
+   }
+  ],
+  "39": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 40,
+    "steps": 1427,
+    "hash": 4114525814
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 2,
+    "round": 34,
+    "steps": 1474,
+    "hash": 3762984322
+   }
+  ],
+  "40": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 20,
+    "steps": 714,
+    "hash": 1988911739
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 3,
+    "round": 24,
+    "steps": 957,
+    "hash": 2622881753
+   }
+  ],
+  "41": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 16,
+    "steps": 365,
+    "hash": 3926982543
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 2,
+    "round": 86,
+    "steps": 2141,
+    "hash": 1438343129
+   }
+  ],
+  "42": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 19,
+    "steps": 643,
+    "hash": 3769260140
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 3,
+    "round": 40,
+    "steps": 1343,
+    "hash": 1934509792
+   }
+  ],
+  "45": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 17,
+    "steps": 438,
+    "hash": 1837508061
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 2,
+    "round": 30,
+    "steps": 926,
+    "hash": 3493865163
+   }
+  ],
+  "46": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 18,
+    "steps": 580,
+    "hash": 3696071199
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 30,
+    "steps": 1041,
+    "hash": 20685471
+   }
+  ],
+  "47": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 25,
+    "steps": 1028,
+    "hash": 1307879944
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 1,
+    "round": 36,
+    "steps": 1483,
+    "hash": 985980483
+   }
+  ],
+  "49": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 26,
+    "steps": 513,
+    "hash": 4135655020
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 1,
+    "round": 25,
+    "steps": 638,
+    "hash": 3388895057
+   }
+  ],
+  "53": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 19,
+    "steps": 465,
+    "hash": 484424154
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 48,
+    "steps": 1309,
+    "hash": 396224069
+   }
+  ],
+  "54": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 40,
+    "steps": 1115,
+    "hash": 3055789686
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 17,
+    "steps": 563,
+    "hash": 3622417359
+   }
+  ],
+  "55": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 56,
+    "steps": 1833,
+    "hash": 3942239651
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 0,
+    "round": 27,
+    "steps": 979,
+    "hash": 157547191
+   }
+  ],
+  "56": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 15,
+    "steps": 313,
+    "hash": 2563867064
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 1,
+    "round": 66,
+    "steps": 1465,
+    "hash": 3403107475
+   }
+  ],
+  "01": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 60,
+    "steps": 1862,
+    "hash": 1498729253
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 3,
+    "round": 22,
+    "steps": 779,
+    "hash": 3868624453
+   }
+  ],
+  "04": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 49,
+    "steps": 743,
+    "hash": 1120893549
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 3,
+    "round": 68,
+    "steps": 1101,
+    "hash": 1747699066
+   }
+  ],
+  "05": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 1,
+    "round": 40,
+    "steps": 1324,
+    "hash": 2199287799
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 2,
+    "round": 29,
+    "steps": 1092,
+    "hash": 1852914899
+   }
+  ],
+  "06": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 2,
+    "round": 11,
+    "steps": 344,
+    "hash": 1938000051
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 2,
+    "round": 52,
+    "steps": 1809,
+    "hash": 2043563818
+   }
+  ],
+  "08": [
+   {
+    "players": 3,
+    "seed": 11,
+    "goal": 0.75,
+    "winner": 0,
+    "round": 25,
+    "steps": 713,
+    "hash": 668395009
+   },
+   {
+    "players": 4,
+    "seed": 22,
+    "goal": 1,
+    "winner": 3,
+    "round": 18,
+    "steps": 637,
+    "hash": 3226745275
+   }
+  ]
+ }
+}

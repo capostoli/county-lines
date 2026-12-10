@@ -42,6 +42,142 @@
 
   function fail(msg) { throw new Error(msg); }
 
+  // ------------------------------------------------------------ realistic game
+
+  /* The realistic game uses real facts about each county. A board file gives them:
+       pop    people who live in the county
+       inc    median household income, in dollars
+       res    output of farms, forests, fisheries, mines, and oil and gas wells, in thousands of dollars
+              (farm and mine give the two parts)
+       water  water area inside the county line, in square miles
+       sqmi   land area, in square miles
+     A fact that the source does not give is null.
+     Each scale compares a county with the median county of the same board, and each scale
+     has a maximum. Thus one very large county cannot decide a game. */
+  var REAL = {
+    peopleStep: 2,       // each 2 doublings of population add 1 people point
+    peopleMin: 1,
+    peopleMax: 4,
+    wealthLow: 0.9,      // income below 0.9 x the median: 0 wealth points
+    wealthHigh: 1.1,     // income of 1.1 x the median or more: 2 wealth points. Between them: 1.
+    outputOne: 2,        // resource output of 2 x the median or more: 1 resource point
+    outputTwo: 8,        // resource output of 8 x the median or more: 2 resource points
+    waterShare: 1 / 3,   // water is 1/3 or more of the county area: 1 resource point
+    resourceMax: 2,
+    largeRatio: 1.5,     // land area of 1.5 x the median or more: a large county
+    largeDice: 2,        // the maximum number of dice for an attack on a large county
+    valuePerArmy: 10,    // 1 army in each turn for each 10 value points that a player holds
+    startPerCounty: 1.5  // as in the classic game: 1.5 more armies for each county at the start
+  };
+
+  var statsCache = new WeakMap();
+
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+
+  function median(list) {
+    var a = list.filter(function (v) { return v != null && v > 0; }).sort(function (x, y) { return x - y; });
+    if (!a.length) return null;
+    var h = a.length >> 1;
+    return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
+  }
+
+  /* The game values of each county for the realistic game:
+       people (1 to 4), wealth (0 to 2), resources (0 to 2), value = the sum of the three,
+       garrison = the armies at the start, large = true for a large county. */
+  function stats(board) {
+    var S = statsCache.get(board);
+    if (S) return S;
+    var ts = board.territories;
+    var pop = ts.map(function (t) { return num(t.pop); });
+    var inc = ts.map(function (t) { return num(t.inc); });
+    var res = ts.map(function (t) { return num(t.res); });
+    var land = ts.map(function (t) { return num(t.sqmi); });
+    var med = { pop: median(pop), inc: median(inc), res: median(res), sqmi: median(land) };
+    S = {
+      ok: !!board.data && med.pop != null && med.inc != null,
+      med: med, people: [], wealth: [], resources: [], output: [], wet: [], value: [], garrison: [], large: [],
+      total: 0, mean: 0, max: 0
+    };
+    ts.forEach(function (t, i) {
+      // A county with no value for a fact gets the level of the median county.
+      var people = 2;
+      if (pop[i] > 0 && med.pop) {
+        people = Math.round(2 + Math.log2(pop[i] / med.pop) / REAL.peopleStep);
+        people = Math.max(REAL.peopleMin, Math.min(REAL.peopleMax, people));
+      }
+      var wealth = 1;
+      if (inc[i] > 0 && med.inc) wealth = inc[i] < REAL.wealthLow * med.inc ? 0 : inc[i] >= REAL.wealthHigh * med.inc ? 2 : 1;
+      var output = 0;
+      if (res[i] > 0 && med.res) output = res[i] >= REAL.outputTwo * med.res ? 2 : res[i] >= REAL.outputOne * med.res ? 1 : 0;
+      var water = num(t.water) || 0;
+      var wet = land[i] != null && water > 0 && water >= REAL.waterShare * (water + land[i]) ? 1 : 0;
+      var resources = Math.min(REAL.resourceMax, output + wet);
+      var value = people + wealth + resources;
+      S.people.push(people);
+      S.wealth.push(wealth);
+      S.output.push(output);
+      S.wet.push(wet);
+      S.resources.push(resources);
+      S.value.push(value);
+      S.garrison.push(people);
+      S.large.push(!!(land[i] > 0 && med.sqmi && land[i] >= REAL.largeRatio * med.sqmi));
+      S.total += value;
+      if (value > S.max) S.max = value;
+    });
+    S.mean = S.total / ts.length;
+    statsCache.set(board, S);
+    return S;
+  }
+
+  function realistic(state) { return state.mode === 'realistic'; }
+
+  function shuffle(list, state) {
+    for (var i = list.length - 1; i > 0; i--) {
+      var j = Math.floor(rnd(state) * (i + 1));
+      var tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+    }
+    return list;
+  }
+
+  /* The deal of the realistic game. The counties are put in order of value, then cut into
+     bands of one county for each player. Each player gets one county of each band, thus all
+     players start with almost the same total value. Each county starts with its garrison.
+     Then each player gets armies up to the same total. */
+  function dealRealistic(state, board, T) {
+    var S = stats(board);
+    var n = T.n;
+    var P = state.players.length;
+    var i, k, p;
+    var order = [];
+    for (i = 0; i < n; i++) order.push(i);
+    shuffle(order, state);
+    var rank = {};
+    order.forEach(function (t, r) { rank[t] = r; });
+    order.sort(function (a, b) { return (S.value[b] - S.value[a]) || (rank[a] - rank[b]); });
+    for (k = 0; k < n; k += P) {
+      var seats = [];
+      // A band that is not full goes to the players who move later.
+      for (i = 0; i < Math.min(P, n - k); i++) seats.push(n - k < P ? P - 1 - i : i);
+      shuffle(seats, state);
+      for (i = 0; i < seats.length; i++) state.owner[order[k + i]] = seats[i];
+    }
+    var own = [];
+    var sum = [];
+    var target = 0;
+    for (p = 0; p < P; p++) { own.push([]); sum.push(0); }
+    for (i = 0; i < n; i++) {
+      state.armies[i] = S.garrison[i];
+      own[state.owner[i]].push(i);
+      sum[state.owner[i]] += S.garrison[i];
+    }
+    for (p = 0; p < P; p++) {
+      target = Math.max(target, sum[p], own[p].length + Math.round(own[p].length * REAL.startPerCounty));
+    }
+    for (p = 0; p < P; p++) {
+      for (i = sum[p]; i < target; i++) state.armies[own[p][Math.floor(rnd(state) * own[p].length)]]++;
+    }
+  }
+
   function income(state, board, p) {
     var T = topo(board);
     var owned = 0;
@@ -54,6 +190,14 @@
         bonus += board.regions[r].bonus;
       }
     });
+    if (realistic(state)) {
+      // Reinforcements follow the value of the counties, not their number.
+      var S = stats(board);
+      var value = 0;
+      for (var k = 0; k < T.n; k++) if (state.owner[k] === p) value += S.value[k];
+      var rbase = Math.max(3, Math.floor(value / REAL.valuePerArmy));
+      return { owned: owned, value: value, base: rbase, bonus: bonus, regions: regions, total: rbase + bonus };
+    }
     var base = Math.max(3, Math.floor(owned / 3));
     return { owned: owned, base: base, bonus: bonus, regions: regions, total: base + bonus };
   }
@@ -75,17 +219,23 @@
     state.toPlace = state.income;
   }
 
-  /* opts: { players: [{ name, ai }], seed, goalShare }
-     goalShare is the share of territories that wins the game (1 = all of them). */
+  /* opts: { players: [{ name, ai }], seed, goalShare, mode }
+     goalShare is the share of territories that wins the game (1 = all of them).
+     mode is 'classic' (all counties are equal) or 'realistic' (the real county data changes
+     the game). A state with no mode is a classic game: that is a game saved by an older page. */
   function newGame(board, opts) {
     var T = topo(board);
     var n = T.n;
     var P = opts.players.length;
     if (P < 2) fail('A game needs two or more players.');
     if (P > n) fail('This board has fewer territories than players.');
+    var mode = opts.mode === 'realistic' ? 'realistic' : 'classic';
+    if (opts.mode != null && opts.mode !== mode) fail('Unknown game mode: ' + opts.mode);
+    if (mode === 'realistic' && !stats(board).ok) fail('This board has no county data for the realistic game.');
     var state = {
       v: 1,
       boardId: board.id,
+      mode: mode,
       seed: (opts.seed >>> 0) || 1,
       players: opts.players.map(function (p, i) { return { name: p.name, ai: !!p.ai, alive: true, slot: p.slot == null ? i : p.slot }; }),
       owner: new Array(n),
@@ -100,6 +250,11 @@
       goal: Math.max(1, Math.min(n, Math.ceil(n * (opts.goalShare || 1)))),
       winner: null
     };
+    if (mode === 'realistic') {
+      dealRealistic(state, board, T);
+      startTurn(state, board);
+      return state;
+    }
     var order = [];
     var i, j, tmp;
     for (i = 0; i < n; i++) { order.push(i); state.armies[i] = 1; }
@@ -117,6 +272,11 @@
     }
     startTurn(state, board);
     return state;
+  }
+
+  // The maximum number of dice for an attack on territory `to`.
+  function attackDice(state, board, to) {
+    return realistic(state) && stats(board).large[to] ? REAL.largeDice : 3;
   }
 
   function attackTargets(state, board, from) {
@@ -195,7 +355,8 @@
       var aDice = [];
       var dDice = [];
       var i;
-      for (i = Math.min(3, A[from] - 1); i > 0; i--) aDice.push(die(state));
+      var limit = attackDice(state, board, to);
+      for (i = Math.min(limit, A[from] - 1); i > 0; i--) aDice.push(die(state));
       for (i = Math.min(2, A[to]); i > 0; i--) dDice.push(die(state));
       aDice.sort(function (x, y) { return y - x; });
       dDice.sort(function (x, y) { return y - x; });
@@ -208,6 +369,7 @@
       A[to] -= dLoss;
       var ev = { type: 'attack', player: me, defender: defender, from: from, to: to, a: aDice, d: dDice,
                  aLoss: aLoss, dLoss: dLoss, conquered: false, eliminated: null, won: false };
+      if (limit < 3) ev.limit = limit;   // the target is a large county (realistic game only)
       if (A[to] === 0) {
         // The armies that attacked go in. The player can then move more.
         var moved = Math.min(aDice.length, A[from] - 1);
@@ -293,8 +455,21 @@
     if (enemyTotal <= 2) s += 3;                                    // remove a weak rival
     s -= 0.8 * A[to];
     s += 0.4 * A[from];
+    if (realistic(state)) {
+      // A county of high value gives more armies in each turn: prefer it as a target.
+      var S = stats(board);
+      s += AI_REAL.value * (S.value[to] - S.mean) / S.mean;
+    }
     return s;
   }
+
+  /* How the computer player sees the realistic game. The weight comes from test games against
+     a computer player that ignores the county data. A larger weight won more games in total
+     and lost games on some boards. More care before an attack on a large county was tested
+     too: it lost more games, thus the computer player does not use it. */
+  var AI_REAL = {
+    value: 2   // weight of the county value when the computer player selects a target
+  };
 
   function bestPair(state, board, T, me, needAdvantage) {
     var O = state.owner;
@@ -400,7 +575,11 @@
   }
 
   return {
+    REAL: REAL,
+    AI_REAL: AI_REAL,
     topo: topo,
+    stats: stats,
+    attackDice: attackDice,
     newGame: newGame,
     income: income,
     counts: counts,

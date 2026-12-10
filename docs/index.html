@@ -32,6 +32,9 @@
   --p4-fill: #c4a4ec; --p4-ink: #5b2b94;
   --r0: #f6d6a8; --r1: #cfe3a6; --r2: #f4b8b0; --r3: #b9d9ea; --r4: #e6c6e8;
   --r5: #f3e59a; --r6: #b8e0cf; --r7: #e9c2a0; --r8: #c9c9ee;
+  /* County value in the realistic game, 1 to 8: one hue, a higher value is darker. */
+  --v1: #ffe3be; --v2: #eac799; --v3: #d3ac77; --v4: #bb9259;
+  --v5: #a17940; --v6: #86622d; --v7: #6a4d20; --v8: #4f3817;
   --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
   --font-body: "Overpass", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
@@ -57,6 +60,8 @@
     --p4-fill: #6a3f9f; --p4-ink: #e2ccff;
     --r0: #8a6a35; --r1: #5f7436; --r2: #8a4a44; --r3: #3d6a82; --r4: #76507a;
     --r5: #867a2c; --r6: #3b7462; --r7: #7d5636; --r8: #54548a;
+    --v1: #3e2906; --v2: #593d0e; --v3: #75521b; --v4: #90692f;
+    --v5: #a98248; --v6: #c29c66; --v7: #d9b789; --v8: #eed3ae;
   }
 }
 :root[data-theme="dark"] {
@@ -80,6 +85,8 @@
   --p4-fill: #6a3f9f; --p4-ink: #e2ccff;
   --r0: #8a6a35; --r1: #5f7436; --r2: #8a4a44; --r3: #3d6a82; --r4: #76507a;
   --r5: #867a2c; --r6: #3b7462; --r7: #7d5636; --r8: #54548a;
+  --v1: #3e2906; --v2: #593d0e; --v3: #75521b; --v4: #90692f;
+  --v5: #a98248; --v6: #c29c66; --v7: #d9b789; --v8: #eed3ae;
 }
 
 * { box-sizing: border-box; }
@@ -122,6 +129,11 @@ button, select, input { font: inherit; color: inherit; }
 .view-regions .t.r0 { fill: var(--r0); } .view-regions .t.r1 { fill: var(--r1); } .view-regions .t.r2 { fill: var(--r2); }
 .view-regions .t.r3 { fill: var(--r3); } .view-regions .t.r4 { fill: var(--r4); } .view-regions .t.r5 { fill: var(--r5); }
 .view-regions .t.r6 { fill: var(--r6); } .view-regions .t.r7 { fill: var(--r7); } .view-regions .t.r8 { fill: var(--r8); }
+.view-value .t.v1 { fill: var(--v1); } .view-value .t.v2 { fill: var(--v2); } .view-value .t.v3 { fill: var(--v3); }
+.view-value .t.v4 { fill: var(--v4); } .view-value .t.v5 { fill: var(--v5); } .view-value .t.v6 { fill: var(--v6); }
+.view-value .t.v7 { fill: var(--v7); } .view-value .t.v8 { fill: var(--v8); }
+.hatch { fill: url(#hatchFill); pointer-events: none; }
+.hatch-line { stroke: var(--ink); stroke-width: 1.3; opacity: .42; }
 .t.can, .t.opt { cursor: pointer; }
 .t.dim { opacity: .38; }
 .t.sel { stroke: var(--select); stroke-width: 4; }
@@ -166,6 +178,11 @@ button, select, input { font: inherit; color: inherit; }
 }
 .scale { display: flex; align-items: flex-end; gap: 8px; color: var(--ink); font-family: var(--font-display); font-weight: 600; font-size: 15px; letter-spacing: .03em; }
 .scale i { display: block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
+.key { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.key[hidden] { display: none; }
+.key .ramp { display: flex; border: 1px solid var(--ink); }
+.key .ramp i { display: block; width: 14px; height: 10px; }
+.key svg { display: block; width: 22px; height: 12px; border: 1px solid var(--ink); flex: none; }
 
 .tip {
   position: absolute; z-index: 3; pointer-events: none;
@@ -176,6 +193,13 @@ button, select, input { font: inherit; color: inherit; }
 }
 .tip b { display: block; font-family: var(--font-display); font-weight: 700; font-size: 18px; letter-spacing: .01em; }
 .tip[hidden] { display: none; }
+.tip.wide { max-width: 320px; }
+.facts { width: 100%; margin: 6px 0 4px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.facts th { padding: 2px 8px 2px 0; text-align: left; font-weight: 600; color: var(--ink-soft); white-space: nowrap; vertical-align: top; }
+.facts td { padding: 2px 0; vertical-align: top; }
+.facts td.pts { padding-left: 10px; text-align: right; font-weight: 700; white-space: nowrap; }
+.facts tr.sum th, .facts tr.sum td { border-top: 1px solid var(--rule); padding-top: 4px; color: var(--ink); }
+.tip .note { display: block; color: var(--ink-soft); font-size: 12px; }
 
 .banner {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4;
@@ -328,6 +352,7 @@ select { padding: 6px 8px; min-height: 34px; background: var(--card); border: 1.
       <div class="seg" role="group" aria-label="Map colors">
         <button type="button" id="viewOwners" aria-pressed="true">Owners</button>
         <button type="button" id="viewRegions" aria-pressed="false">Regions</button>
+        <button type="button" id="viewValue" aria-pressed="false" hidden>Value</button>
       </div>
     </div>
     <div class="map-tools top-right">
@@ -337,6 +362,8 @@ select { padding: 6px 8px; min-height: 34px; background: var(--card); border: 1.
     </div>
     <div class="legend">
       <div class="scale"><i id="scaleBar"></i><span id="scaleText"></span></div>
+      <div class="key" id="valueKey" hidden><span>County value 1</span><span class="ramp" aria-hidden="true"><i style="background:var(--v1)"></i><i style="background:var(--v2)"></i><i style="background:var(--v3)"></i><i style="background:var(--v4)"></i><i style="background:var(--v5)"></i><i style="background:var(--v6)"></i><i style="background:var(--v7)"></i><i style="background:var(--v8)"></i></span><span>8</span></div>
+      <div class="key" id="largeKey" hidden><svg viewBox="0 0 22 12" aria-hidden="true"><path class="hatch-line" d="M-2,8L6,-2M3,14L14,-2M11,14L22,-2M19,14L26,4"/></svg><span id="largeText"></span></div>
       <span id="sourceText"></span>
     </div>
     <div class="tip" id="tip" hidden></div>
@@ -370,7 +397,7 @@ select { padding: 6px 8px; min-height: 34px; background: var(--card); border: 1.
     <section class="rules">
       <details>
         <summary>Rules</summary>
-        <ol>
+        <ol id="rulesList">
           <li>Reinforce. You get 1 army for each 3 counties that you hold (3 armies minimum), plus the bonus of each region that you hold fully. Place them on your counties.</li>
           <li>Attack. Select one of your counties with 2 or more armies, then a rival county next to it. The attacker rolls a maximum of 3 dice and the defender a maximum of 2. The highest dice are compared in pairs. The lower die of a pair loses 1 army. The defender wins a tie.</li>
           <li>Fortify. Move armies one time between two of your counties that a path through your counties connects. Then your turn ends.</li>
@@ -400,6 +427,14 @@ select { padding: 6px 8px; min-height: 34px; background: var(--card); border: 1.
         <option value="1">Hold all counties</option>
       </select>
     </div>
+    <div class="field wide">
+      <label for="setMode">Rules</label>
+      <select id="setMode" aria-describedby="modeHint">
+        <option value="classic">Classic</option>
+        <option value="realistic">Realistic</option>
+      </select>
+    </div>
+    <p class="fine" id="modeHint"></p>
     <label class="check" for="setFast"><input type="checkbox" id="setFast"> Computer players move without a pause</label>
     <p class="error" id="setupError" role="alert"></p>
     <div class="dialog-actions">
