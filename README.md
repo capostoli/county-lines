@@ -19,6 +19,14 @@ The game has two sets of rules. Select one with **Rules** in **New game**:
 
 You win when you hold the number of counties that the game goal gives, or when you are the last player. A game has 2 to 5 players. Each player is a person at the same screen or the computer.
 
+## Satellite map
+
+The map opens with a real satellite and aerial image of the state below the county lines. A color band along the inner side of each county line shows the owner of the county. The buttons **Satellite** and **Drawn** at the top of the map change between the image and the drawn map. The rules are the same with the two map styles.
+
+- The images are from The National Map of the US Geological Survey (service `USGSImageryOnly`, credit "USDA, USGS The National Map: Orthoimagery", data refreshed June 2024). Each board has one image file in `docs/boards/sat/`.
+- The source image is a plain grid of longitude and latitude. The page draws it again in the map projection of the board (`docs/geo.js`), so that the image and the county lines agree.
+- The source has no picture of the sea, and no picture of some closed military areas (for example in south Nevada and near Pensacola in Florida). The map shows the sea in one dark color and those areas in one dark land color.
+
 ## Realistic rules
 
 The Realistic setting uses four real facts about each county. The classic rules stay in force for all that this section does not change.
@@ -67,6 +75,7 @@ A state has a board if it has 15 to 100 areas and 9 of 10 or more are named "Cou
 | Check | Each link from the shapes must be in the Census neighbor list. For all 34 boards, no link is missing from the list. |
 | Regions | Counties are grouped by position (k-means on county centers), then repaired so that each region is one connected piece. |
 | Bonus | `0.4 x counties + 0.4 x border counties`, rounded. This is a first estimate. |
+| Satellite image | One image for each board from USGS The National Map, with the same longitude and latitude box as the board and its margin. The board file gives the box and the numbers of the map projection. |
 | County data | Population, median household income, resource output and water area of each county, from `research/county_data.csv`. `tools/build_county_data.py` makes this file from public files of the US Census Bureau and the US Bureau of Economic Analysis. `research/README.md` gives the sources, the data years and the limits. |
 
 The regions are calculated groups. They are not official regions. The 8 Florida region names are from a hand-made file, `tools/region_names.json`. The other states use compass names.
@@ -89,13 +98,24 @@ For one state, give its FIPS code and an output file, for example `--state 12 --
 
 The county data set `research/county_data.csv` is in the repository. `research/README.md` gives the commands to make it again from the source files.
 
+The satellite images are in the repository (`docs/boards/sat/`, 34 files, 27,934,976 bytes). To get them again, print the address of each image, download each file, then build the boards with the image folder:
+
+```sh
+python -I tools/build_board.py --zip data/census_boundaries/cb_2025_us_county_5m.zip --state all \
+  --adjacency data/census_adjacency/county_adjacency2025.txt --names tools/region_names.json --satellite-urls
+# download each address to docs/boards/sat/<state FIPS>.jpg, then add this option to the board command:
+#   --satellite docs/boards/sat
+```
+
+The board tool stops if an image does not have the pixel size that the board needs.
+
 ## Checks
 
 ```sh
 node tools/test_engine.js docs/boards/[0-9]*.js
 ```
 
-The script checks the data of each board and the rules of the two rule sets. On each board it plays 200 complete classic games and 200 complete realistic games between computer players. It also compares the classic game with a fingerprint (`tools/classic_baseline.json`) that was made before the Realistic setting was added, to show that the classic game did not change. The result of the last run is in `test_all_boards.log`.
+The script checks the data of each board, the rules of the two rule sets, and the satellite map (the projection, each image file, and the position of the image on the board). On each board it plays 200 complete classic games and 200 complete realistic games between computer players. It also compares the classic game with a fingerprint (`tools/classic_baseline.json`) that was made before the Realistic setting was added, to show that the classic game did not change. The result of the last run is in `test_all_boards.log`.
 
 ```sh
 node tools/balance_report.js 60 docs/boards/[0-9]*.js
@@ -110,6 +130,8 @@ This script prints the balance numbers of the realistic game. The result of the 
 | `docs/` | The game site. GitHub Pages serves this folder. |
 | `docs/engine.js` | The rules and the computer player. No page code. |
 | `docs/ui.js`, `docs/index.html` | The page. |
+| `docs/geo.js` | The map projection of a board and the fit of the satellite image. No page code. |
+| `docs/boards/sat/` | One satellite image for each board. |
 | `docs/boards/` | One data file for each state, and `index.js`, the list of boards. |
 | `tools/build_board.py` | Makes the boards from the Census files and the county data set. |
 | `tools/build_county_data.py` | Makes the county data set from the source files. |
@@ -124,7 +146,7 @@ To play from a local copy, run `python -m http.server 4173 --directory docs --bi
 
 ## Data
 
-County boundaries, the county neighbor list, population and income are from the US Census Bureau. Resource output is from the US Bureau of Economic Analysis. The Census Bureau and the Bureau of Economic Analysis do not endorse or certify this game.
+County boundaries, the county neighbor list, population and income are from the US Census Bureau. Resource output is from the US Bureau of Economic Analysis. The satellite and aerial images are from USDA and USGS, The National Map: Orthoimagery. These agencies do not endorse or certify this game.
 
 ## License
 

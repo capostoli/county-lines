@@ -161,6 +161,62 @@ Coverage: each of the 2,001 counties has a value for each field. The rule for a 
 - A rule that corrects the advantage of the first player, for the two rule sets.
 - A view that shows each of the three parts of the county value on the map.
 
+## Satellite map (2026-12-10)
+
+Task from the owner: "I want it more like satelite view and satelize data rather than art style".
+
+### Decisions by the owner on 2026-12-10 (answers in a dialog of the work session)
+
+- Download: "All 34 boards (Recommended)". One image for each board from USGS The National Map, service `USGSImageryOnly`, each file 1.5 MB or less.
+- Look: "Default, with a switch (Recommended)". All games open with the satellite map. One button changes back to the drawn map.
+- Data: "Add land cover to rules". This part is not started. It needs more downloads and one more approval. See "Next".
+
+### Done
+
+- `docs/boards/sat/<state FIPS>.jpg`: 34 images, 27,934,976 bytes in total, the largest 1,274,834 bytes. Source: https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer (export operation, longitude and latitude grid, JPEG). Credit of the service: "USDA, USGS The National Map: Orthoimagery. Data refreshed June, 2024." Downloaded on 2026-12-10. The downloaded files are also in `data/usgs_imagery/`.
+- `tools/build_board.py`: each board file now has the numbers of its map projection (`proj`), the longitude and latitude of each county label point (`lon`, `lat`), and the box and pixel size of its image (`sat`). New options: `--satellite-urls` prints the address of each image, `--satellite <folder>` adds the image to the board and stops if the pixel size is wrong.
+- `docs/geo.js`: the projection (there and back) and the fit of the image to the board, with no page code.
+- `docs/ui.js`, `docs/index.html`: the satellite map below the county lines, an owner color band on the inner side of each county line, the buttons Satellite and Drawn, and the image credit on the map. The selected map style is saved with the game. If an image does not load, the board uses the drawn map.
+- `tools/test_engine.js`: checks for the satellite map, added after the other checks.
+
+### Verification
+
+14. Boards with projection data and images.
+    Command: the board command of item 8, with `--satellite docs/boards/sat`.
+    Result: exit code 0, "index: 34 boards". A one-time Node comparison showed that each of the 34 new board files is equal to the file before when the new fields (`proj`, `sat`, `lon`, `lat`) are removed.
+15. All checks, after the satellite map.
+    Command: `node tools/test_engine.js docs/boards/[0-9]*.js`
+    Result: `Checks that existed before the Realistic setting: 17569047. Checks for the Realistic setting: 23232713. Checks for the satellite map: 16026.` and `PASS: 40817786 checks`, exit code 0. Full output is in `test_all_boards.log`. The first two counts are the same as in item 10.
+    - The projection in `docs/geo.js` gives the label point of each of the 2,001 counties from its longitude and latitude. The largest difference is 0.07 board units. The board file has 1 decimal for a label point, thus 0.07 is the rounding.
+    - Each of the 34 image files is a JPEG, has the pixel size that its board gives, and is 1.5 MB or less.
+    - The image is in position to 1 pixel at 1,936 of 2,001 county label points, with a test picture in which the color of a pixel gives its position. The other 65 points are at a place where the test pattern starts again, and they have no position test.
+16. Page, in a browser at `http://localhost:4173` (1024 x 768).
+    - A new classic game on Florida opened with the satellite map. A click on Baker County put 1 army on it (2 to 3). The header had no "realistic rules" text.
+    - The image agrees with the county lines and the coast on Florida, Nevada and New Mexico (looked at one time each).
+    - The button Drawn gave the drawn map as before, with no image. The button Satellite gave the image again. The saved game kept the selection.
+    - The Regions view and the Value view were looked at on the satellite map.
+    - 375 px wide layout: the two button groups go on two lines, no horizontal scroll.
+    - No console errors in all these steps.
+
+### Deviations
+
+- **Total size.** I told the owner "approximately 20 MB in total". The 34 files are 27.9 MB. Each file is below the approved limit of 1.5 MB.
+- **Two smaller images.** The Idaho and Indiana images were above 1.5 MB at 2,048 pixels. They are 1,536 pixels on the long side (604,355 and 891,355 bytes).
+- **The sea is not in the image.** The source gives white for the sea. The page shows the sea in one dark color.
+- **Areas with no picture.** The source has no picture of some closed military areas (seen in south Nevada and near Pensacola in Florida). The page shows them in one dark land color.
+
+### Not done, not verified
+
+- Land cover data for the rules (the third decision of the owner). Not started.
+- Only Florida, Nevada and New Mexico were looked at with the satellite map. The other 31 boards passed the automated checks only. I did not look at each image for areas with no picture.
+- The fit of the image takes approximately 0.5 second on the work computer for one board. It was not timed on a phone.
+- Safari and Firefox were not tested. The page asks the browser for a WebP picture and the browser can give a PNG picture as a replacement.
+- The repository and the site are 28 MB larger. The page loads only the image of the board in use.
+
+### Next
+
+- Land cover: two official tables exist (checked on 2026-12-10 with header requests, not downloaded). USDA NASS, `County_Pixel_Count.zip`, 10,859,656 bytes, land cover from satellite images for each county and year. USDA Forest Service, `RDS-2023-0017.zip`, 9,454,614 bytes, land cover of 2016 for each county. The owner must approve the download.
+
 ## How to run
 
 - Play from a local copy: `python -m http.server 4173 --directory docs --bind 127.0.0.1`, then open `http://localhost:4173`.
