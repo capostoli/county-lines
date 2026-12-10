@@ -267,6 +267,20 @@ Third decision of the owner for the satellite task: "Add land cover to rules".
 - The Land view was looked at on Florida only.
 - The land cover figures were not compared with a second source.
 
+## Push of the Realistic setting, the satellite map and land cover (2026-12-10)
+
+The owner asked for the push on 2026-12-10 ("Yes, push").
+
+22. Push, commits `c430fe4` to `7a7669a` (7 commits).
+    Command: `git push origin main`, then `git ls-remote origin refs/heads/main`.
+    Result: `5dbaab2..7a7669a  main -> main`. The remote `refs/heads/main` was `7a7669ac105b8b47557bf0a106962ca114fd63d4`, the same as the local commit.
+23. Live site, after the GitHub Pages build.
+    Command: `curl -s -o /dev/null -w "%{http_code} %{size_download}" https://capostoli.github.io/county-lines/<file>` for 9 files.
+    Result: status 200 for each, and each size is equal to the local file. Page 27,829 bytes. `engine.js` 24,732. `geo.js` 5,140. `ui.js` 51,274. `boards/index.js` 3,061. `boards/12.js` 157,932. `boards/sat/12.jpg` 497,279. `boards/32.js` 50,746. `boards/sat/32.jpg` 1,266,873.
+    Browser check of the live address: Florida loaded with 67 counties on the satellite map, and the image was ready after 1.4 seconds. The board list had 34 boards. A new realistic game from the dialog showed "realistic rules", 25 counties with the line texture, and the buttons Value and Land. No console errors.
+
+Deviation: the earlier sections of this file say "Nothing is pushed". That was true when they were written. This section gives the state after the push.
+
 ## How to run
 
 - Play from a local copy: `python -m http.server 4173 --directory docs --bind 127.0.0.1`, then open `http://localhost:4173`.
