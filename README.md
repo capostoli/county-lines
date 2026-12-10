@@ -6,6 +6,11 @@ A board game of area control on real maps. Each board is one US state. Each terr
 
 The game opens on Florida (67 counties) with one person against two computer players. Select a different state in **New game**.
 
+The game has two sets of rules. Select one with **Rules** in **New game**:
+
+- **Classic:** all counties are equal.
+- **Realistic:** the real population, income, resources and land area of each county change the game.
+
 ## How to play
 
 1. **Reinforce.** You get 1 army for each 3 counties that you hold (3 armies minimum), plus the bonus of each region that you hold fully. Place the armies on your counties.
@@ -13,6 +18,34 @@ The game opens on Florida (67 counties) with one person against two computer pla
 3. **Fortify.** Move armies one time between two of your counties that a path through your counties connects. Then your turn ends.
 
 You win when you hold the number of counties that the game goal gives, or when you are the last player. A game has 2 to 5 players. Each player is a person at the same screen or the computer.
+
+## Realistic rules
+
+The Realistic setting uses four real facts about each county. The classic rules stay in force for all that this section does not change.
+
+| Real fact | Effect in the game | Reason |
+|---|---|---|
+| Population | People points, 1 to 4. A county starts with 1 army for each people point. | People are the source of soldiers. |
+| Median household income | Wealth points, 0 to 2. | Money pays for armies. |
+| Access to resources: the yearly output of farms, forests, fisheries, mines and wells, and the water area | Resource points, 0 to 2. | Food, fuel and ports supply armies. |
+| Land area | An attack on a large county uses 2 dice at most (3 in the classic game). | Distance and terrain help the defender. |
+
+**County value.** The value of a county is the sum of its people, wealth and resource points: 1 to 8 points. You get 1 army in each turn for each 10 value points that you hold (3 armies minimum), plus the region bonuses.
+
+**Scales.** Each scale compares a county with the median county of the same state.
+
+| Points | Rule |
+|---|---|
+| People | Below 1/2 of the median population: 1. Below 2 times: 2. Below 8 times: 3. 8 times or more: 4. |
+| Wealth | Income below 0.9 times the median: 0. 1.1 times or more: 2. Between them: 1. |
+| Resources | Output of 2 times the median or more: 1. 8 times or more: 2. Water on 1/3 or more of the county area: 1 more. Maximum 2. |
+| Large county | Land area of 1.5 times the median or more. The map shows it with a line texture. |
+
+**Deal.** The counties are put in order of value and cut into bands of one county for each player. Each player gets one county of each band, thus all players start with almost the same total value. Then each player gets armies up to the same total.
+
+**Why one large county does not decide the game.** Miami-Dade County has 349 times the population of Liberty County, and it is worth 8 points against 1 point. On each board the best county is worth 2.4 average counties or less, and it has 1.8% to 13.5% of the value of the board. In 2,040 test games with 3 computer players, the player who got the best county at the deal won 33.6% of the games. An even game gives 33.3%. The numbers are in `research/balance_report.txt`.
+
+Point at a county to see its data and its points. The **Value** button colors the map by county value.
 
 ## Boards
 
@@ -34,6 +67,7 @@ A state has a board if it has 15 to 100 areas and 9 of 10 or more are named "Cou
 | Check | Each link from the shapes must be in the Census neighbor list. For all 34 boards, no link is missing from the list. |
 | Regions | Counties are grouped by position (k-means on county centers), then repaired so that each region is one connected piece. |
 | Bonus | `0.4 x counties + 0.4 x border counties`, rounded. This is a first estimate. |
+| County data | Population, median household income, resource output and water area of each county, from `research/county_data.csv`. `tools/build_county_data.py` makes this file from public files of the US Census Bureau and the US Bureau of Economic Analysis. `research/README.md` gives the sources, the data years and the limits. |
 
 The regions are calculated groups. They are not official regions. The 8 Florida region names are from a hand-made file, `tools/region_names.json`. The other states use compass names.
 
@@ -47,10 +81,13 @@ curl -o data/census_boundaries/cb_2025_us_county_5m.zip https://www2.census.gov/
 curl -o data/census_adjacency/county_adjacency2025.txt https://www2.census.gov/geo/docs/reference/county_adjacency/county_adjacency2025.txt
 
 python -I tools/build_board.py --zip data/census_boundaries/cb_2025_us_county_5m.zip --state all \
-  --adjacency data/census_adjacency/county_adjacency2025.txt --names tools/region_names.json --out docs/boards
+  --adjacency data/census_adjacency/county_adjacency2025.txt --names tools/region_names.json \
+  --county-data research/county_data.csv --out docs/boards
 ```
 
 For one state, give its FIPS code and an output file, for example `--state 12 --out docs/boards/12.js` for Florida.
+
+The county data set `research/county_data.csv` is in the repository. `research/README.md` gives the commands to make it again from the source files.
 
 ## Checks
 
@@ -58,7 +95,13 @@ For one state, give its FIPS code and an output file, for example `--state 12 --
 node tools/test_engine.js docs/boards/[0-9]*.js
 ```
 
-The script checks the data of each board and the rules, and plays 200 complete games between computer players on each board. The result of the last run is in `test_all_boards.log`.
+The script checks the data of each board and the rules of the two rule sets. On each board it plays 200 complete classic games and 200 complete realistic games between computer players. It also compares the classic game with a fingerprint (`tools/classic_baseline.json`) that was made before the Realistic setting was added, to show that the classic game did not change. The result of the last run is in `test_all_boards.log`.
+
+```sh
+node tools/balance_report.js 60 docs/boards/[0-9]*.js
+```
+
+This script prints the balance numbers of the realistic game. The result of the last run is in `research/balance_report.txt`.
 
 ## Files
 
@@ -68,8 +111,12 @@ The script checks the data of each board and the rules, and plays 200 complete g
 | `docs/engine.js` | The rules and the computer player. No page code. |
 | `docs/ui.js`, `docs/index.html` | The page. |
 | `docs/boards/` | One data file for each state, and `index.js`, the list of boards. |
-| `tools/build_board.py` | Makes the boards from the Census files. |
+| `tools/build_board.py` | Makes the boards from the Census files and the county data set. |
+| `tools/build_county_data.py` | Makes the county data set from the source files. |
 | `tools/test_engine.js` | The checks. |
+| `tools/classic_digest.js`, `tools/classic_baseline.json` | The fingerprint of the classic game. |
+| `tools/balance_report.js` | Balance numbers of the realistic game. |
+| `research/` | The county data set, its sources, a report on Florida, and the balance numbers. |
 | `HANDOFF.md` | Status, evidence, deviations and open items. |
 | `LICENSE` | The MIT License. |
 
@@ -77,7 +124,7 @@ To play from a local copy, run `python -m http.server 4173 --directory docs --bi
 
 ## Data
 
-County boundaries and the county neighbor list are from the US Census Bureau. The Census Bureau does not endorse or certify this game.
+County boundaries, the county neighbor list, population and income are from the US Census Bureau. Resource output is from the US Bureau of Economic Analysis. The Census Bureau and the Bureau of Economic Analysis do not endorse or certify this game.
 
 ## License
 

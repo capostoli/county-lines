@@ -72,6 +72,95 @@ The owner approved the two downloads on 2026-12-10.
 - Census population data, to name each region after its largest county.
 - Boards for countries from Natural Earth or geoBoundaries data.
 
+## Realistic setting (2026-12-10)
+
+Task from the owner: "Can we make a realistic version using real map data? just make it a setting" and "Do research on every county based on size, population, income, access to resources. I want to update to make the game feel more realistic to the real world".
+
+### Done
+
+- `research/county_data.csv`: one row for each of the 2,001 counties on the 34 boards, with land area, water area, population, median household income and resource output. `research/sources.json` and `research/README.md` give the source address, file name, data year, download date, size and SHA-256 for each field.
+- `research/florida_report.md`: what the data shows, with Florida as the example and a reference for each figure.
+- `tools/build_county_data.py` makes the data set. `tools/build_board.py` has the new option `--county-data` and puts the data into each board file (`pop`, `inc`, `farm`, `mine`, `res`, `water` for each county, and `data.source` for the board).
+- `docs/engine.js`: the state has a `mode`, `classic` or `realistic`. A state with no mode is a classic game. The numbers of the realistic rules are in the object `REAL`. `README.md` gives the rules and the reason for each rule.
+- `docs/index.html`, `docs/ui.js`: the setting **Rules** in the New game dialog, the county data and points in the tooltip, the **Value** map view, a line texture on large counties, the rules text of the realistic game.
+- `tools/test_engine.js`: checks for the realistic game, added after the old checks. `tools/classic_digest.js` and `tools/classic_baseline.json`: a fingerprint of the classic game.
+- `tools/balance_report.js`: balance numbers. Its output is in `research/balance_report.txt`.
+
+### Decisions by the owner on 2026-12-10
+
+- The definition of "access to resources": part 1, the output of farms, forests, fisheries, mines and wells (BEA GDP by county, group "Natural resources and mining"). Part 2, the water area inside the county line (Census field `AWATER`). Not included: power plants, timber volume, soil, roads and ports. The owner's answer: "Yes, use it (Recommended)".
+- The downloads. The owner's answer: "All 4 files (Recommended)". The session that started this work sent the two answers.
+
+### Data
+
+| File | Source | Size |
+|---|---|---|
+| `data/census_population/co-est2025-alldata.csv` | https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/ | 2,071,735 bytes |
+| `data/census_saipe/est24all.txt` | https://www2.census.gov/programs-surveys/saipe/datasets/2024/2024-state-and-county/ | 846,940 bytes |
+| `data/bea_cagdp2/CAGDP2.zip` | https://apps.bea.gov/regional/zip/ | 15,846,280 bytes |
+
+Coverage: each of the 2,001 counties has a value for each field. The rule for a county with no value (middle level) is in the engine and has a check, but no county uses it now.
+
+### Verification
+
+7. County data set.
+   Command: `python -I tools/build_county_data.py --zip data/census_boundaries/cb_2025_us_county_5m.zip --population data/census_population/co-est2025-alldata.csv --income data/census_saipe/est24all.txt --gdp data/bea_cagdp2/CAGDP2.zip --downloaded 2026-12-10 --out research/county_data.csv`
+   Result: exit code 0. "counties on boards: 2001". Population, income and resource output: "2001 of 2001 counties have a value". Data years: population 2025, income 2024, GDP total 2025, farm line 2023, mining line 2024.
+8. Boards with the county data.
+   Command: the board command of item 2, with `--county-data research/county_data.csv`.
+   Result: exit code 0, "index: 34 boards", column `notInCensus` is 0 for all boards. A one-time Node comparison showed that each of the 34 new board files is equal to the old file when the new fields are removed, and `index.js` is equal.
+9. Old checks on the unchanged code at commit `5dbaab2`, before the work.
+   Command: `node tools/test_engine.js docs/boards/[0-9]*.js`
+   Result: `PASS: 17569047 checks`, exit code 0.
+10. All checks, the two rule sets, all 34 boards, after the work.
+    Command: `node tools/test_engine.js docs/boards/[0-9]*.js`
+    Result: `Checks that existed before the Realistic setting: 17569047. Checks for the Realistic setting: 23232713.` and `PASS: 40801760 checks`, exit code 0. Full output is in `test_all_boards.log`. The run has 6,800 complete classic games and 6,800 complete realistic games. The longest realistic game was 202 rounds (Utah, 4 players, goal "all"). The count of the old checks is the same as in item 9.
+11. The classic game did not change. The fingerprint (2 complete games on each board: deal, and each event of each game) was made from the engine at commit `5dbaab2`. The check "the classic game is the same as the baseline" is part of item 10 and passed for all 34 boards.
+12. Balance.
+    Command: `node tools/balance_report.js 60 docs/boards/[0-9]*.js`
+    Result, in `research/balance_report.txt`:
+    - The best county of a board is worth 1.38 to 2.4 average counties and has 1.8% to 13.5% of the value of the board (13.5% is Arizona, which has 15 counties).
+    - The deal: in 8,160 deals, the income from county value in the first turn was different between the players by 1 army at most.
+    - 2,040 games with 3 computer players, goal 75%: the player who got the best county at the deal won 33.6% (an even game gives 33.3%).
+    - Wins by seat in the same games: 37.1%, 30.8%, 32.1% with realistic rules, and 35.9%, 32.6%, 31.5% with classic rules. The median game is 20 rounds (realistic) and 21 rounds (classic).
+    - Computer player: in 4,080 realistic games with 2 players, the computer player that uses the county data won 61.2% against a computer player that sees a classic game. The seeds of these games were not used to select the weight.
+13. Page, in a browser at `http://localhost:4173` (1280 x 800).
+    - A saved classic game with no `mode` field (the format of the live site) loaded as a classic game: classic header, 4 rules, "Income this turn: 7 for 22 counties".
+    - New game dialog: the setting Rules shows Classic and Realistic with a line of help text.
+    - Realistic game on Florida with real clicks: header "realistic rules", 10 counties with the line texture, the tooltip of Miami-Dade County showed People 2,802,029 (4 points), Income $75,779 for a household (2 points), Resources "farms $573 million, mines $322 million, water 489 sq mi (20% of the area)" (2 points), Value 8, and the large county note. Placed 7 armies on Palm Beach. Attacked Broward (large): 2 dice for the attacker, and the text "Broward is a large county. The attacker rolls 2 dice at most." Ended the turn. The two computer players moved, and round 2 started with "Income this turn: 6 for 62 value points in 18 counties".
+    - Reload: the saved realistic game came back as a realistic game in round 2.
+    - Value view: looked at in the light theme and the dark theme, with the key "County value 1 to 8".
+    - California, realistic, 3 computer players with no pause: the game ended with the win banner ("Marlin wins, 44 of 58 counties in 18 rounds"), 22 counties with the line texture.
+    - Classic game after a realistic game: classic header, classic tooltip, no Value button, no texture.
+    - 375 px wide layout: no horizontal scroll.
+    - No console errors in all these steps.
+
+### Deviations
+
+- **Branch.** The brief said "work on a branch, not on main". The owner answered the branch question of the app with the checked-out branch, which is `main`. The work is on `main` in the local repository. Nothing is pushed, thus the live site did not change.
+- **Income year.** The plan was the 2025 SAIPE file. The Census server answered the download of `est25all.txt` with a 246-byte page "Request Rejected". The data set uses the approved replacement `est24all.txt` (2024).
+- **Resource years.** The confirmed definition named the BEA group "Natural resources and mining", 2025. BEA gives that group for only 1,140 of the 2,001 counties in 2025, because it hides values. The data set uses the two lines that make the group, each from the newest year that has a number for all counties: farm line 2023, mining line 2024. `research/README.md` has the counts for each year.
+- **Fourth file.** The owner approved the USDA county typology file as an option. It was not necessary and was not downloaded.
+- **Value view colors.** The lightest step of the color ramp has less than 2:1 contrast with the map water. The validator of the chart rules gives a fail for that one item. The county lines and the coast line show the county shape, as with the region colors that the page had before.
+- `tools/test_engine.js`: no old check was changed. The new checks are after the old checks, and the last line prints the two counts.
+
+### Not done, not verified
+
+- No person played a complete realistic game. The balance numbers are from games between computer players.
+- The first player wins more than an even share with the two rule sets (classic 35.9%, realistic 37.1% of 2,040 games with 3 players). The realistic rules did not correct this, and I did not prove that they do not make it larger.
+- The computer player that uses the county data did not win on all boards: Maine 40.0% and Nevada 40.8% of 120 games each, and New Jersey and Wisconsin near 49%. A larger weight (4) won 63.6% in total, and lost more on Nevada, New Jersey and Wisconsin (40% to 45% of 600 games each).
+- The computer player does not attack a large county with more care. A test version with more care won fewer games (41.2% of 816) against the plain player, thus it is not used.
+- Only Florida and California were looked at in the browser with realistic rules. The other 32 boards passed the automated checks only.
+- The figures of the data set were not compared with a second source.
+- The numbers in `REAL` (limits of each scale, 10 value points for 1 army, 2 dice) are my estimates from the data and from test games. They are not a standard.
+- Touch input was not tested on a real device.
+
+### Suggestions (not in scope)
+
+- Run the income download again when the 2025 SAIPE file is available, and build the data set again.
+- A rule that corrects the advantage of the first player, for the two rule sets.
+- A view that shows each of the three parts of the county value on the map.
+
 ## How to run
 
 - Play from a local copy: `python -m http.server 4173 --directory docs --bind 127.0.0.1`, then open `http://localhost:4173`.
