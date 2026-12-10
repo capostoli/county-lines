@@ -71,9 +71,14 @@ The script checks the data of each board and the rules, and plays 200 complete g
 | `tools/build_board.py` | Makes the boards from the Census files. |
 | `tools/test_engine.js` | The checks. |
 | `HANDOFF.md` | Status, evidence, deviations and open items. |
+| `LICENSE` | The MIT License. |
 
 To play from a local copy, run `python -m http.server 4173 --directory docs --bind 127.0.0.1` and open `http://localhost:4173`.
 
 ## Data
 
 County boundaries and the county neighbor list are from the US Census Bureau. The Census Bureau does not endorse or certify this game.
+
+## License
+
+MIT License. See `LICENSE`.

@@ -13,12 +13,12 @@ Date: 2026-12-10. Task: a Risk-style board game on a real map of Florida, a test
 
 ## GitHub
 
-- Target repository: `capostoli/county-lines`, public.
-- Target site: https://capostoli.github.io/county-lines/ (GitHub Pages, branch `main`, folder `/docs`).
-- The live state of the repository and the site is on GitHub. Look there for the current status.
+- Repository: https://github.com/capostoli/county-lines, public, made on 2026-12-10.
+- Site: https://capostoli.github.io/county-lines/ (GitHub Pages, branch `main`, folder `/docs`), live on 2026-12-10.
+- The repository and the Pages setting were made in a browser with the owner's sign-in. The GitHub CLI is not installed on the computer that did the work.
 - The commits use the GitHub login as the author name and the GitHub no-reply address as the email. This keeps personal contact data out of the public history.
 - The downloaded Census files are not in the repository. `README.md` gives the download commands.
-- The repository has no license file. A license is a decision for the owner.
+- License: MIT, file `LICENSE`. The owner selected it on 2026-12-10. The copyright line uses the GitHub login.
 
 ## Data
 
@@ -42,6 +42,13 @@ The owner approved the two downloads on 2026-12-10.
    Result: `PASS: 17569047 checks`, exit code 0. Full output is in `test_all_boards.log`. The run includes 6,800 complete games between computer players (34 boards, 2 to 5 players, 2 game goals, 25 seeds each). The longest game was 253 rounds (New Mexico, 4 players, goal "all").
 4. Page, in a browser at `http://localhost:4173` (1280 x 800, light theme), before the folder got its new name.
    Result: one full turn with real clicks on Florida (place 7 armies, attack, conquest, move armies, fortify, end turn), then two computer turns, then round 2. No console errors. Michigan loaded from the dialog and a game between computer players ended with the win banner. Zoom, Fit, the Regions view, the dark theme and a 375 px wide layout were each looked at one time.
+5. First push, commit `e1f1196`.
+   Command: `git push -u origin main`, then `git ls-remote origin`.
+   Result: `* [new branch] main -> main`. The remote `refs/heads/main` was `e1f1196214941adde14bb51752e10c22e1cf9cb6`.
+6. Live site, after the first GitHub Pages build.
+   Command: `curl -s -o /dev/null -w "%{http_code} %{size_download}" https://capostoli.github.io/county-lines/<file>` for the page and 5 script files.
+   Result: status 200 for each. Page 21,045 bytes. `engine.js` 15,551. `ui.js` 38,859. `boards/index.js` 3,061. `boards/12.js` 148,919. `boards/26.js` 154,447.
+   Browser check of the live address: Florida loaded with 67 counties, the board list had 34 boards, and there were no console errors. One click put an army on Seminole County (5 to 6).
 
 ## Deviations
 
