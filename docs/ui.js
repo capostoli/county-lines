@@ -4,6 +4,7 @@
   'use strict';
 
   var E = window.CountyLinesEngine;
+  var G = window.CountyLinesGeo;
   var BOARDS = window.COUNTY_LINES_BOARDS = window.COUNTY_LINES_BOARDS || {};
   // The list of boards that can load. Each board file loads when a game needs it.
   var INDEX = window.COUNTY_LINES_INDEX || Object.keys(BOARDS).map(function (id) {
@@ -27,11 +28,12 @@
     sel: null, tgt: null,
     amount: 1, moveN: 0, fortN: 1,
     view: 'owners', fast: false,
+    base: 'sat',          // the map style: 'sat' (satellite image) or 'drawn'
     lastRoll: null, flash: null,
     log: [], msg: '',
     hoverRegion: null, timer: null,
     vb: null, home: null,
-    paths: [], badges: [], shown: []
+    paths: [], badges: [], shown: [], rims: []
   };
 
   function $(id) { return document.getElementById(id); }
@@ -87,13 +89,52 @@
 
   // ------------------------------------------------------------------ board
 
-  function buildMap(board) {
+  // The satellite map is in use when the player selected it and the board has an image.
+  function useSat() { return ui.base === 'sat' && !!ui.board && !!ui.board.sat && !!ui.board.proj && !ui.board.satFailed; }
+
+  /* The satellite image of a board, drawn in the projection of the board. The work is done
+     one time for each board. ready(url) gets the address of the finished picture. */
+  var satReady = {};
+  var SAT_SCALE = 2;   // picture pixels for each board unit
+  function loadSatellite(board, ready, failed) {
+    if (satReady[board.id]) return ready(satReady[board.id]);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var c = document.createElement('canvas');
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        var ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        var src = ctx.getImageData(0, 0, c.width, c.height);
+        var out = { x: -PAD, y: -PAD, scale: SAT_SCALE, w: Math.round((board.width + 2 * PAD) * SAT_SCALE), h: Math.round((board.height + 2 * PAD) * SAT_SCALE) };
+        var pixels = G.warp({ data: src.data, w: c.width, h: c.height }, board.sat, board.proj, out);
+        c.width = out.w;
+        c.height = out.h;
+        ctx = c.getContext('2d');
+        ctx.putImageData(new ImageData(pixels, out.w, out.h), 0, 0);
+        c.toBlob(function (blob) {
+          if (!blob) return failed();
+          satReady[board.id] = URL.createObjectURL(blob);
+          ready(satReady[board.id]);
+        }, 'image/webp', 0.92);
+      } catch (err) {
+        failed();
+      }
+    };
+    img.onerror = failed;
+    img.src = board.sat.file;
+  }
+
+  function buildMap(board, keepView) {
+    var oldView = keepView && ui.vb ? ui.vb : null;
     svg.textContent = '';
     ui.home = { x: -PAD, y: -PAD, w: board.width + 2 * PAD, h: board.height + 2 * PAD };
-    ui.vb = { x: ui.home.x, y: ui.home.y, w: ui.home.w, h: ui.home.h };
+    ui.vb = oldView || { x: ui.home.x, y: ui.home.y, w: ui.home.w, h: ui.home.h };
     ui.paths = [];
     ui.badges = [];
     ui.shown = [];
+    ui.rims = [];
 
     var gGrat = svgEl('g', { 'aria-hidden': 'true' }, svg);
     board.graticule.forEach(function (g) {
@@ -103,10 +144,40 @@
     });
     ['s1', 's2', 's3'].forEach(function (c) { svgEl('path', { 'class': 'shelf ' + c, d: board.outline, 'aria-hidden': 'true' }, svg); });
 
+    var sat = useSat();
+    sheet.classList.toggle('sat', sat);
+    $('baseSeg').hidden = !(board.sat && board.proj) || !!board.satFailed;
+    $('baseSat').setAttribute('aria-pressed', sat);
+    $('baseDrawn').setAttribute('aria-pressed', !sat);
+    if (sat) {
+      // Below the counties: a plain land color, then the image, then a shade on all that is not the state.
+      var allLand = board.territories.map(function (t) { return t.d; }).join('');
+      var h = ui.home;
+      svgEl('path', { 'class': 'sat-land', d: allLand, 'aria-hidden': 'true' }, svg);
+      var picture = svgEl('image', { 'class': 'sat-image', x: h.x, y: h.y, width: h.w, height: h.h, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg);
+      svgEl('path', { 'class': 'sat-dim', 'aria-hidden': 'true',
+        d: 'M' + (h.x - 400) + ',' + (h.y - 400) + 'H' + (h.x + h.w + 400) + 'V' + (h.y + h.h + 400) + 'H' + (h.x - 400) + 'Z' + allLand }, svg);
+      loadSatellite(board, function (url) {
+        if (picture.isConnected) picture.setAttribute('href', url);
+      }, function () {
+        // The image did not load: go back to the drawn map for this board.
+        board.satFailed = true;
+        if (ui.board === board) { buildMap(board, true); render(); }
+      });
+    }
     var gLand = svgEl('g', {}, svg);
     board.territories.forEach(function (t, i) {
       ui.paths.push(svgEl('path', { d: t.d, 'data-i': i, tabindex: '0', role: 'button' }, gLand));
     });
+    if (sat) {
+      // The owner color of each county: a band along the inner side of the county line.
+      var clips = svgEl('defs', {}, svg);
+      var gRims = svgEl('g', { 'aria-hidden': 'true' }, svg);
+      board.territories.forEach(function (t, i) {
+        svgEl('path', { d: t.d, 'clip-rule': 'evenodd' }, svgEl('clipPath', { id: 'clip' + i }, clips));
+        ui.rims.push(svgEl('path', { d: t.d, 'clip-path': 'url(#clip' + i + ')' }, gRims));
+      });
+    }
     var real = isReal();
     if (real) {
       // Line texture on each large county: an attack on it uses fewer dice.
@@ -141,7 +212,8 @@
 
     $('edition').innerHTML = '<b>' + esc(board.name) + '</b> &middot; ' + board.territories.length + ' counties &middot; ' +
       board.regions.length + ' regions &middot; ' + board.links.length + ' borders' + (real ? ' &middot; realistic rules' : '');
-    $('sourceText').textContent = 'Counties: ' + board.source + '.';
+    // The map shows a short image credit. README.md has the full credit (board.sat.source).
+    $('sourceText').textContent = 'Counties: ' + board.source + '.' + (sat ? ' Image: USDA, USGS The National Map.' : '');
     $('viewValue').hidden = !real;
     $('largeKey').hidden = !real;
     $('largeText').textContent = 'Large county: an attack on it uses ' + E.REAL.largeDice + ' dice at most';
@@ -213,7 +285,7 @@
     }
     var real = isReal();
     var S = real ? E.stats(b) : null;
-    svg.setAttribute('class', (ui.view === 'regions' ? 'view-regions' : ui.view === 'value' && real ? 'view-value' : '') + (svg.classList.contains('panning') ? ' panning' : ''));
+    svg.setAttribute('class', (ui.view === 'regions' ? 'view-regions' : ui.view === 'value' && real ? 'view-value' : 'view-owners') + (svg.classList.contains('panning') ? ' panning' : ''));
     b.territories.forEach(function (t, k) {
       var slot = slotOf(s.owner[k]);
       var dim = ui.hoverRegion != null ? t.region !== ui.hoverRegion
@@ -226,6 +298,7 @@
       if (dim) cls += ' dim';
       if (real) cls += ' v' + S.value[k];
       ui.paths[k].setAttribute('class', cls);
+      if (ui.rims[k]) ui.rims[k].setAttribute('class', 'rim o' + slot + (dim ? ' dim' : ''));
       ui.paths[k].setAttribute('aria-label', t.full + ', ' + pname(s.owner[k]) + ', ' + armiesText(s.armies[k]) +
         (real ? ', value ' + S.value[k] + (S.large[k] ? ', large county' : '') : ''));
 
@@ -461,7 +534,7 @@
   }
 
   function snapshot() {
-    return { v: 1, state: ui.state, log: ui.log.slice(0, 60), view: ui.view, fast: ui.fast, amount: ui.amount };
+    return { v: 1, state: ui.state, log: ui.log.slice(0, 60), view: ui.view, fast: ui.fast, amount: ui.amount, base: ui.base };
   }
   function save() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot())); } catch (e) { /* storage is not available */ }
@@ -649,6 +722,15 @@
   $('viewOwners').addEventListener('click', function () { ui.view = 'owners'; save(); render(); });
   $('viewRegions').addEventListener('click', function () { ui.view = 'regions'; save(); render(); });
   $('viewValue').addEventListener('click', function () { if (isReal()) ui.view = 'value'; save(); render(); });
+  function setBase(base) {
+    if (ui.base === base) return;
+    ui.base = base;
+    save();
+    buildMap(ui.board, true);
+    render();
+  }
+  $('baseSat').addEventListener('click', function () { setBase('sat'); });
+  $('baseDrawn').addEventListener('click', function () { setBase('drawn'); });
   $('zoomIn').addEventListener('click', function () { zoomCenter(1.5); });
   $('zoomOut').addEventListener('click', function () { zoomCenter(1 / 1.5); });
   $('zoomFit').addEventListener('click', function () {
@@ -904,6 +986,7 @@
     ui.log = Array.isArray(data.log) ? data.log : [];
     ui.view = data.view === 'regions' ? 'regions' : data.view === 'value' && isReal() ? 'value' : 'owners';
     ui.fast = !!data.fast;
+    ui.base = data.base === 'drawn' ? 'drawn' : 'sat';   // a saved game from an older page opens with the satellite map
     ui.amount = data.amount === 'all' || data.amount === 5 ? data.amount : 1;
     ui.sel = null; ui.tgt = null; ui.lastRoll = null; ui.flash = null; ui.msg = '';
     if (ui.state.pending) ui.state.pending = null;   // the armies that attacked are in; no more move is waiting

@@ -448,5 +448,123 @@ for (const id of Object.keys(boards)) {
 }
 console.log('County data and game values, each board');
 console.table(coverage);
-console.log('Checks that existed before the Realistic setting: ' + classicChecks + '. Checks for the Realistic setting: ' + (checks - classicChecks) + '.');
+const realisticChecks = checks - classicChecks;
+
+/* ---------------------------------------------------------------------------------------
+   Checks for the satellite map. They were added on 2026-12-10. No check above this line
+   was changed. */
+const fs = require('fs');
+const G = require(path.resolve(__dirname, '..', 'docs', 'geo.js'));
+const MAP_PAD = 46;            // board units around the board that the page shows (PAD in docs/ui.js)
+const IMAGE_LIMIT = 1500000;   // bytes: the limit that the owner approved for one image file
+
+// Width and height of a JPEG file, from its frame header.
+function jpegSize(file) {
+  const buf = fs.readFileSync(file);
+  if (buf[0] !== 0xFF || buf[1] !== 0xD8) return null;
+  let pos = 2;
+  while (pos + 9 < buf.length) {
+    if (buf[pos] !== 0xFF) return null;
+    const marker = buf[pos + 1];
+    if (marker === 0xC0 || marker === 0xC1 || marker === 0xC2) return { w: buf.readUInt16BE(pos + 7), h: buf.readUInt16BE(pos + 5), bytes: buf.length };
+    pos += 2 + buf.readUInt16BE(pos + 2);
+  }
+  return null;
+}
+
+function checkSatellite(board) {
+  const p = board.proj;
+  ok(p && ['lon0', 'lat0', 'lat1', 'lat2', 'xMin', 'yMax', 'scale'].every(k => Number.isFinite(p[k])) && p.scale > 0, board.name + ' has the numbers of its projection');
+  const P = G.projection(p);
+
+  // The projection in the page gives the same points as the projection of the board tool.
+  let worst = 0;
+  board.territories.forEach(t => {
+    ok(Number.isFinite(t.lon) && Number.isFinite(t.lat) && t.lon > -180 && t.lon < -60 && t.lat > 20 && t.lat < 55, 'longitude and latitude of ' + t.name);
+    const xy = P.toBoard(t.lon, t.lat);
+    const miss = Math.hypot(xy[0] - t.x, xy[1] - t.y);
+    worst = Math.max(worst, miss);
+    ok(miss < 0.08, 'label point of ' + t.name + ' from its longitude and latitude: ' + miss.toFixed(3) + ' board units');   // x and y have 1 decimal
+    const g = P.toGeo(xy[0], xy[1]);
+    ok(Math.abs(g[0] - t.lon) < 1e-9 && Math.abs(g[1] - t.lat) < 1e-9, 'the projection of ' + t.name + ' goes there and back');
+  });
+  ok(P.toGeo(0, 0)[1] > P.toGeo(0, board.height)[1], 'north is at the top');
+  ok(P.toGeo(0, board.height / 2)[0] < P.toGeo(board.width, board.height / 2)[0], 'east is at the right');
+
+  // The image: a plain grid of longitude and latitude that covers the board and its margin.
+  const s = board.sat;
+  ok(s && s.file === 'boards/sat/' + board.id + '.jpg' && typeof s.source === 'string' && s.source.length > 0, board.name + ' names its satellite image and the source');
+  ok(Number.isInteger(s.w) && Number.isInteger(s.h) && Math.max(s.w, s.h) <= 2048 && Math.min(s.w, s.h) >= 256, 'image size ' + s.w + ' x ' + s.h);
+  ok(s.west < s.east && s.south < s.north, 'image box');
+  ok(Math.abs((s.east - s.west) / s.w - (s.north - s.south) / s.h) < 1e-9, 'a pixel has the same step in longitude and in latitude');
+  for (let k = 0; k <= 40; k++) {
+    const f = k / 40;
+    const edge = [
+      [-MAP_PAD + f * (board.width + 2 * MAP_PAD), -MAP_PAD], [-MAP_PAD + f * (board.width + 2 * MAP_PAD), board.height + MAP_PAD],
+      [-MAP_PAD, -MAP_PAD + f * (board.height + 2 * MAP_PAD)], [board.width + MAP_PAD, -MAP_PAD + f * (board.height + 2 * MAP_PAD)]
+    ];
+    edge.forEach(pt => {
+      const g = P.toGeo(pt[0], pt[1]);
+      ok(g[0] >= s.west && g[0] <= s.east && g[1] >= s.south && g[1] <= s.north, 'the image covers the map edge at ' + pt);
+    });
+  }
+  const file = path.resolve(__dirname, '..', 'docs', s.file);
+  ok(fs.existsSync(file), 'the image file ' + s.file + ' is in the site folder');
+  const jpg = jpegSize(file);
+  ok(jpg !== null, s.file + ' is a JPEG file');
+  ok(jpg.w === s.w && jpg.h === s.h, s.file + ' is ' + jpg.w + ' x ' + jpg.h + ' pixels, the board says ' + s.w + ' x ' + s.h);
+  ok(jpg.bytes <= IMAGE_LIMIT, s.file + ' is ' + jpg.bytes + ' bytes');
+
+  /* The fit of the image to the board. The test picture has red = column and green = row
+     (each modulo 256), thus the color of a result pixel tells which image pixel it came from. */
+  const src = { w: s.w, h: s.h, data: new Uint8ClampedArray(s.w * s.h * 4) };
+  for (let y = 0; y < s.h; y++) {
+    for (let x = 0; x < s.w; x++) {
+      const k = (y * s.w + x) * 4;
+      src.data[k] = x & 255; src.data[k + 1] = y & 255; src.data[k + 2] = 128; src.data[k + 3] = 255;
+    }
+  }
+  // Value 0 to 3 in all three colors means "no picture". Keep the test picture clear of that.
+  for (let k = 0; k < src.data.length; k += 4) if (src.data[k] < 4 && src.data[k + 1] < 4) src.data[k + 2] = 129;
+  const out = { x: -MAP_PAD, y: -MAP_PAD, scale: 1, w: Math.round(board.width + 2 * MAP_PAD), h: Math.round(board.height + 2 * MAP_PAD) };
+  const res = G.warp(src, s, p, out);
+  ok(res.length === out.w * out.h * 4, 'size of the fitted picture');
+  let tested = 0;
+  board.territories.forEach(t => {
+    const i = Math.floor((t.x - out.x) * out.scale);
+    const j = Math.floor((t.y - out.y) * out.scale);
+    const g = P.toGeo(out.x + (i + 0.5) / out.scale, out.y + (j + 0.5) / out.scale);
+    const sx = (g[0] - s.west) / (s.east - s.west) * s.w - 0.5;
+    const sy = (s.north - g[1]) / (s.north - s.south) * s.h - 0.5;
+    const k = (j * out.w + i) * 4;
+    ok(res[k + 3] === 255, 'the fitted picture has a pixel at ' + t.name);
+    const rx = sx % 256, ry = sy % 256;
+    if (rx > 2 && rx < 253 && ry > 2 && ry < 253) {   // not at the place where the test pattern starts again
+      tested++;
+      ok(Math.abs(res[k] - rx) <= 1 && Math.abs(res[k + 1] - ry) <= 1, 'the image is in position at ' + t.name + ' to 1 pixel: ' + res[k] + ',' + res[k + 1] + ' and ' + rx.toFixed(2) + ',' + ry.toFixed(2));
+    }
+  });
+  ok(tested >= board.territories.length * 0.8, 'the position was tested at ' + tested + ' of ' + board.territories.length + ' counties');
+  // White and black in the image mean "no picture": the result is transparent there.
+  for (const level of [255, 0]) {
+    src.data.fill(level);
+    const blank = G.warp(src, s, p, { x: 0, y: 0, scale: 0.25, w: Math.round(board.width / 4), h: Math.round(board.height / 4) });
+    let solid = 0;
+    for (let k = 3; k < blank.length; k += 4) if (blank[k] !== 0) solid++;
+    ok(solid === 0, 'a place with no picture (level ' + level + ') is transparent');
+  }
+  return { worst, tested, bytes: jpg.bytes, size: jpg.w + ' x ' + jpg.h };
+}
+
+const beforeSatellite = checks;
+const images = [];
+for (const id of Object.keys(boards)) {
+  const board = boards[id];
+  const r = checkSatellite(board);
+  images.push({ board: board.abbr, image: r.size, bytes: r.bytes, labelPointError: Number(r.worst.toFixed(3)), positionTestedAt: r.tested });
+}
+console.log('Satellite image and projection, each board');
+console.table(images);
+console.log('Image files: ' + images.length + ', ' + images.reduce((a, r) => a + r.bytes, 0) + ' bytes in total.');
+console.log('Checks that existed before the Realistic setting: ' + classicChecks + '. Checks for the Realistic setting: ' + realisticChecks + '. Checks for the satellite map: ' + (checks - beforeSatellite) + '.');
 console.log('PASS: ' + checks + ' checks');

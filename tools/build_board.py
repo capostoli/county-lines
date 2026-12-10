@@ -130,6 +130,14 @@ def albers(lon0, lat0, lat1, lat2):
         th = n * r(lon - lon0)
         return rho * math.sin(th), rho0 - rho * math.cos(th)
 
+    def inverse(x, y):
+        """Longitude and latitude of a projected point (n is above 0 for all US states)."""
+        rho = math.hypot(x, rho0 - y)
+        th = math.atan2(x, rho0 - y)
+        lat = math.degrees(math.asin((c - rho * rho * n * n) / (2 * n)))
+        return lon0 + math.degrees(th / n), lat
+
+    project.inverse = inverse
     return project
 
 
@@ -344,6 +352,64 @@ def name_regions(region_pts, bounds):
     return [COMPASS[s] for s in best[1]]
 
 
+# ---------------------------------------------------------- satellite image
+
+SAT_PAD = 60.0        # board units around the board that the image covers
+SAT_LONG_SIDE = 2048  # pixels on the longer side of the image
+# The image file of these states is above 1.5 MB at 2048 pixels. They use a smaller image.
+SAT_LONG_SIDE_FOR = {'16': 1536, '18': 1536}
+SAT_SERVICE = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export'
+SAT_SOURCE = 'USDA, USGS The National Map: Orthoimagery, data refreshed June 2024'
+
+
+def satellite_request(inverse, width, height, long_side=SAT_LONG_SIDE):
+    """The longitude and latitude box, and the pixel size, of the satellite image for a board.
+    The image is a plain longitude and latitude grid (EPSG:4326). The box covers the board and
+    a margin. The box has the same shape as the pixel grid, thus the server does not change it."""
+    lons, lats = [], []
+    steps = 200
+    for k in range(steps + 1):
+        f = k / steps
+        for x, y in ((-SAT_PAD + f * (width + 2 * SAT_PAD), -SAT_PAD),
+                     (-SAT_PAD + f * (width + 2 * SAT_PAD), height + SAT_PAD),
+                     (-SAT_PAD, -SAT_PAD + f * (height + 2 * SAT_PAD)),
+                     (width + SAT_PAD, -SAT_PAD + f * (height + 2 * SAT_PAD))):
+            lon, lat = inverse(x, y)
+            lons.append(lon)
+            lats.append(lat)
+    west = math.floor(min(lons) * 1000) / 1000
+    north = math.ceil(max(lats) * 1000) / 1000
+    step = max(max(lons) - west, north - min(lats)) / long_side
+    step = math.ceil(step * 1e6) / 1e6
+    w = math.ceil((max(lons) - west) / step)
+    h = math.ceil((north - min(lats)) / step)
+    return {'west': west, 'south': round(north - h * step, 6), 'east': round(west + w * step, 6), 'north': north,
+            'w': w, 'h': h}
+
+
+def satellite_url(req):
+    return ('%s?bbox=%s,%s,%s,%s&bboxSR=4326&imageSR=4326&size=%d,%d&format=jpg&transparent=false&f=image'
+            % (SAT_SERVICE, req['west'], req['south'], req['east'], req['north'], req['w'], req['h']))
+
+
+def jpeg_size(path):
+    """Width and height of a JPEG file, from its frame header. Raises ValueError for a file that is not a JPEG."""
+    with open(path, 'rb') as f:
+        buf = f.read()
+    if buf[:2] != b'\xff\xd8':
+        raise ValueError('%s is not a JPEG file' % path)
+    pos = 2
+    while pos + 9 < len(buf):
+        if buf[pos] != 0xFF:
+            raise ValueError('%s has a damaged JPEG header' % path)
+        marker = buf[pos + 1]
+        if marker in (0xC0, 0xC1, 0xC2):
+            h, w = struct.unpack('>HH', buf[pos + 5:pos + 9])
+            return w, h
+        pos += 2 + struct.unpack('>H', buf[pos + 2:pos + 4])[0]
+    raise ValueError('%s has no JPEG frame header' % path)
+
+
 # -------------------------------------------------------------- county data
 
 _COUNTY_DATA = {}
@@ -417,6 +483,10 @@ def build(args):
 
     def to_board(p):
         return ((p[0] - x_min) * scale, (y_max - p[1]) * scale)
+
+    def to_geo(x, y):
+        """Longitude and latitude of a board point."""
+        return project.inverse(x / scale + x_min, y_max - y / scale)
 
     board = [[[to_board(p) for p in ring] for ring in rings] for rings in raw]
 
@@ -496,6 +566,7 @@ def build(args):
         all_outer_pts.append([p for k in outers for p in rings_xy[k][::3]])
         d = ''.join('M' + 'L'.join(fmt(x) + ',' + fmt(y) for x, y in ring[:-1]) + 'Z' for ring in rings_xy)
         aland = float(row.get('ALAND') or 0)
+        label_lon, label_lat = to_geo(label[0], label[1])
         territory = {
             'id': row['GEOID'],
             'name': row['NAME'],
@@ -505,6 +576,8 @@ def build(args):
             'x': round(label[0], 1),
             'y': round(label[1], 1),
             'r': round(radius, 1),
+            'lon': round(label_lon, 5),
+            'lat': round(label_lat, 5),
         }
         if county_data is not None:
             # Real county data for the realistic game. None means that the data set has no value.
@@ -642,6 +715,19 @@ def build(args):
     if county_data is not None:
         data['data'] = {'source': data_label}
         report['county_data'] = {key: sum(1 for t in territories if t[key] is not None) for key in ('pop', 'inc', 'res')}
+    # The numbers of the map projection, so that the page can put a satellite image below the counties.
+    data['proj'] = {'lon0': (lon_min + lon_max) / 2, 'lat0': (lat_min + lat_max) / 2,
+                    'lat1': lat_min + lat_span / 6, 'lat2': lat_max - lat_span / 6,
+                    'xMin': x_min, 'yMax': y_max, 'scale': scale}
+    sat = satellite_request(to_geo, width, height, SAT_LONG_SIDE_FOR.get(args.state, SAT_LONG_SIDE))
+    report['satellite'] = dict(sat, url=satellite_url(sat))
+    if args.satellite:
+        image = os.path.join(args.satellite, '%s.jpg' % args.state)
+        if os.path.exists(image):
+            size = jpeg_size(image)
+            if size != (sat['w'], sat['h']):
+                raise SystemExit('%s is %d x %d pixels, the board needs %d x %d' % (image, size[0], size[1], sat['w'], sat['h']))
+            data['sat'] = dict(sat, file='boards/sat/%s.jpg' % args.state, source=SAT_SOURCE)
     report['regions'] = [(r['name'], r['size'], r['borders'], r['bonus']) for r in regions]
     report['smallest_label_radius'] = sorted((t['r'], t['name']) for t in territories)[:5]
     report['bad_label_points'] = [t['name'] for t in territories if t['r'] <= 0]
@@ -664,6 +750,9 @@ def main():
     ap.add_argument('--adjacency')
     ap.add_argument('--names', help='JSON file with hand-made region names')
     ap.add_argument('--county-data', help='CSV file from tools/build_county_data.py: real county data for the realistic game')
+    ap.add_argument('--satellite', help='folder with one satellite image for each board, <state FIPS>.jpg (docs/boards/sat)')
+    ap.add_argument('--satellite-urls', action='store_true',
+                    help='with --state all: print the download address of the satellite image for each board, and write no board')
     ap.add_argument('--regions', type=int, default=0)
     ap.add_argument('--out', help='output file, or output directory when --state is "all"')
     ap.add_argument('--source', default='US Census Bureau, 2025 cartographic boundary file, counties, 1:5,000,000')
@@ -693,6 +782,9 @@ def main():
             print('%s %s %d no' % (fips, state_rows[0].get('STUSPS', ''), n))
             continue
         data, report = build(args)
+        if args.satellite_urls:
+            print('%s.jpg %s' % (fips, report['satellite']['url']))
+            continue
         args.out = '%s/%s.js' % (out_dir, fips)
         size = write_board(args, data)
         index.append({'id': fips, 'name': data['name'], 'abbr': data['abbr'], 'count': n,
@@ -702,6 +794,8 @@ def main():
             len(report.get('only_in_shapes', [])),
             sum(1 for x in report.get('only_in_census', []) if x[2] > 0),
             report['smallest_label_radius'][0][0], size))
+    if args.satellite_urls:
+        return
     index.sort(key=lambda b: b['name'])
     with open('%s/index.js' % out_dir, 'w', encoding='utf-8', newline='\n') as f:
         f.write('(function(g){g.COUNTY_LINES_INDEX=%s;})(typeof window!=="undefined"?window:globalThis);\n'
