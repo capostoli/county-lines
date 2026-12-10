@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>County Lines</title>
+<meta name="claude:search" content="County Lines is an area control board game on a real map of Florida, made from US Census county boundaries. Players place armies, attack neighbor counties with dice, and hold regions for bonus armies, against computer players or other people at the same screen. The board is a map sheet with 67 counties in player colors, and a side column shows the turn, the players and the regions. It is a game in the style of Risk.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&amp;family=Overpass:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: the map sheet fills the left side. A legend column at the right holds the
+     turn, the players and the regions, as on a folded road map. Type comes from road signs. */
+  color-scheme: light;
+  --water: #d6ecee;
+  --shelf: #b9dde2;
+  --water-line: #9fcbd2;
+  --ink: #11333a;
+  --ink-soft: #4a676c;
+  --sheet: #f1f6f3;
+  --card: #ffffff;
+  --rule: #c6d8d4;
+  --county-line: rgba(17, 51, 58, .55);
+  --region-line: #11333a;
+  --select: #11333a;
+  --badge-text: #ffffff;
+  --p0-fill: #f6b45f; --p0-ink: #9a4e00;
+  --p1-fill: #f191b2; --p1-ink: #a8134b;
+  --p2-fill: #94aaf2; --p2-ink: #26389a;
+  --p3-fill: #7ed0ae; --p3-ink: #0c6645;
+  --p4-fill: #c4a4ec; --p4-ink: #5b2b94;
+  --r0: #f6d6a8; --r1: #cfe3a6; --r2: #f4b8b0; --r3: #b9d9ea; --r4: #e6c6e8;
+  --r5: #f3e59a; --r6: #b8e0cf; --r7: #e9c2a0; --r8: #c9c9ee;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body: "Overpass", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --water: #0c252c;
+    --shelf: #123640;
+    --water-line: #1d4a56;
+    --ink: #e4f0ee;
+    --ink-soft: #9db6b8;
+    --sheet: #0f1f24;
+    --card: #162b31;
+    --rule: #27434a;
+    --county-line: rgba(4, 16, 19, .7);
+    --region-line: #f3faf8;
+    --select: #ffffff;
+    --badge-text: #0a1b20;
+    --p0-fill: #b0660f; --p0-ink: #ffd9a6;
+    --p1-fill: #ad2a5b; --p1-ink: #ffc4d8;
+    --p2-fill: #3a4ea8; --p2-ink: #c9d4ff;
+    --p3-fill: #167a57; --p3-ink: #b5efd6;
+    --p4-fill: #6a3f9f; --p4-ink: #e2ccff;
+    --r0: #8a6a35; --r1: #5f7436; --r2: #8a4a44; --r3: #3d6a82; --r4: #76507a;
+    --r5: #867a2c; --r6: #3b7462; --r7: #7d5636; --r8: #54548a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --water: #0c252c;
+  --shelf: #123640;
+  --water-line: #1d4a56;
+  --ink: #e4f0ee;
+  --ink-soft: #9db6b8;
+  --sheet: #0f1f24;
+  --card: #162b31;
+  --rule: #27434a;
+  --county-line: rgba(4, 16, 19, .7);
+  --region-line: #f3faf8;
+  --select: #ffffff;
+  --badge-text: #0a1b20;
+  --p0-fill: #b0660f; --p0-ink: #ffd9a6;
+  --p1-fill: #ad2a5b; --p1-ink: #ffc4d8;
+  --p2-fill: #3a4ea8; --p2-ink: #c9d4ff;
+  --p3-fill: #167a57; --p3-ink: #b5efd6;
+  --p4-fill: #6a3f9f; --p4-ink: #e2ccff;
+  --r0: #8a6a35; --r1: #5f7436; --r2: #8a4a44; --r3: #3d6a82; --r4: #76507a;
+  --r5: #867a2c; --r6: #3b7462; --r7: #7d5636; --r8: #54548a;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--sheet);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.45;
+}
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 364px; height: 100%; }
+
+/* ------------------------------------------------------------------ map */
+.sheet { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--water); }
+#map { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+#map.panning { cursor: grabbing; }
+
+.grat { fill: none; stroke: var(--water-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.grat-label { fill: var(--ink-soft); font-family: var(--font-display); font-weight: 500; font-size: 15px; letter-spacing: .04em; }
+.shelf { fill: none; stroke: var(--shelf); stroke-linejoin: round; stroke-linecap: round; }
+.shelf.s1 { stroke-width: 34; opacity: .35; }
+.shelf.s2 { stroke-width: 20; opacity: .5; }
+.shelf.s3 { stroke-width: 9; opacity: .8; }
+
+.t {
+  stroke: var(--county-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  fill-rule: evenodd;
+  transition: fill .25s ease, opacity .2s ease;
+  outline: none;
+}
+.t.o0 { fill: var(--p0-fill); } .t.o1 { fill: var(--p1-fill); } .t.o2 { fill: var(--p2-fill); }
+.t.o3 { fill: var(--p3-fill); } .t.o4 { fill: var(--p4-fill); }
+.view-regions .t.r0 { fill: var(--r0); } .view-regions .t.r1 { fill: var(--r1); } .view-regions .t.r2 { fill: var(--r2); }
+.view-regions .t.r3 { fill: var(--r3); } .view-regions .t.r4 { fill: var(--r4); } .view-regions .t.r5 { fill: var(--r5); }
+.view-regions .t.r6 { fill: var(--r6); } .view-regions .t.r7 { fill: var(--r7); } .view-regions .t.r8 { fill: var(--r8); }
+.t.can, .t.opt { cursor: pointer; }
+.t.dim { opacity: .38; }
+.t.sel { stroke: var(--select); stroke-width: 4; }
+.t.opt { stroke: var(--select); stroke-width: 3; stroke-dasharray: 7 5; animation: ants .9s linear infinite; }
+.t.tgt { stroke: var(--select); stroke-width: 4; stroke-dasharray: none; animation: none; }
+.t:focus-visible { stroke: var(--select); stroke-width: 4; }
+@keyframes ants { to { stroke-dashoffset: -24; } }
+
+.region-lines { fill: none; stroke: var(--region-line); stroke-width: 2.6; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.coast { fill: none; stroke: var(--region-line); stroke-width: 1.4; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.sea-link { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 3 6; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+.badge { pointer-events: none; }
+.badge path { stroke: var(--card); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.badge.o0 path { fill: var(--p0-ink); } .badge.o1 path { fill: var(--p1-ink); } .badge.o2 path { fill: var(--p2-ink); }
+.badge.o3 path { fill: var(--p3-ink); } .badge.o4 path { fill: var(--p4-ink); }
+.badge text {
+  fill: var(--badge-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-variant-numeric: tabular-nums;
+}
+.badge.dim { opacity: .38; }
+.badge .inner { transform-box: fill-box; transform-origin: center; }
+.badge .inner.pop { animation: pop .3s ease; }
+@keyframes pop { 40% { transform: scale(1.35); } }
+
+.arrow { fill: none; stroke: var(--select); stroke-width: 3.5; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.arrow-head { fill: var(--select); }
+
+.map-tools { position: absolute; display: flex; gap: 8px; }
+.map-tools.top-left { top: 12px; left: 12px; }
+.map-tools.top-right { top: 12px; right: 12px; }
+.legend {
+  position: absolute; left: 14px; bottom: 12px;
+  display: flex; flex-direction: column; gap: 6px;
+  max-width: min(70%, 420px); padding: 8px 10px 6px;
+  background: var(--water); border-radius: 3px;
+  color: var(--ink-soft); font-size: 12px; pointer-events: none;
+}
+.scale { display: flex; align-items: flex-end; gap: 8px; color: var(--ink); font-family: var(--font-display); font-weight: 600; font-size: 15px; letter-spacing: .03em; }
+.scale i { display: block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
+
+.tip {
+  position: absolute; z-index: 3; pointer-events: none;
+  max-width: 250px; padding: 8px 10px;
+  background: var(--card); color: var(--ink);
+  border: 1.5px solid var(--ink); border-radius: 3px;
+  font-size: 13px; line-height: 1.35;
+}
+.tip b { display: block; font-family: var(--font-display); font-weight: 700; font-size: 18px; letter-spacing: .01em; }
+.tip[hidden] { display: none; }
+
+.banner {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4;
+  width: min(86%, 440px); padding: 22px 24px;
+  background: var(--card); border: 2px solid var(--ink); border-radius: 4px;
+  display: flex; flex-direction: column; gap: 12px; align-items: flex-start;
+}
+.banner[hidden] { display: none; }
+.banner h2 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 40px; line-height: 1; text-transform: uppercase; text-wrap: balance; }
+.banner p { margin: 0; }
+
+/* --------------------------------------------------------------- column */
+.panel { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; border-left: 2px solid var(--ink); background: var(--sheet); }
+.panel > section, .masthead { padding: 14px 18px; border-bottom: 1px solid var(--rule); }
+.masthead { display: flex; flex-direction: column; gap: 6px; border-bottom: 2px solid var(--ink); }
+.masthead h1 {
+  margin: 0;
+  font-family: var(--font-display); font-weight: 700; font-size: 52px; line-height: .9;
+  letter-spacing: -.005em; text-transform: uppercase;
+}
+.masthead .row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.edition { margin: 0; color: var(--ink-soft); font-size: 13px; }
+.edition b { color: var(--ink); font-weight: 700; }
+
+h2.label {
+  margin: 0 0 10px;
+  font-family: var(--font-display); font-weight: 600; font-size: 15px;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft);
+}
+
+.btn {
+  padding: 7px 14px; min-height: 34px;
+  background: transparent; color: var(--ink);
+  border: 1.5px solid var(--ink); border-radius: 3px;
+  font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap;
+}
+.btn:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.btn.primary { background: var(--ink); color: var(--sheet); }
+.btn.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--sheet)); }
+.btn.small { padding: 4px 10px; min-height: 30px; font-size: 13px; }
+.btn.square { width: 34px; padding: 0; font-size: 18px; line-height: 1; background: var(--card); }
+.btn[disabled] { opacity: .45; cursor: default; }
+
+.seg { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 3px; overflow: hidden; background: var(--card); }
+.seg button { padding: 6px 12px; min-height: 31px; border: 0; border-left: 1.5px solid var(--ink); background: transparent; font-weight: 600; font-size: 13px; cursor: pointer; }
+.seg button:first-child { border-left: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
+
+/* turn */
+.turn { display: flex; flex-direction: column; gap: 12px; }
+.turn-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.who { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 700; font-size: 28px; line-height: 1; text-transform: uppercase; }
+.round { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li {
+  counter-increment: step;
+  padding: 5px 8px; border-top: 3px solid var(--rule);
+  font-family: var(--font-display); font-weight: 600; font-size: 15px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.steps li::before { content: counter(step) " "; font-variant-numeric: tabular-nums; }
+.steps li[aria-current="step"] { border-top-color: var(--ink); color: var(--ink); }
+.say { margin: 0; font-size: 15px; text-wrap: pretty; }
+.say b { font-weight: 700; }
+.fine { margin: 0; color: var(--ink-soft); font-size: 13px; }
+.warn { margin: 0; padding: 6px 10px; border-left: 4px solid var(--ink); background: var(--card); font-size: 13px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.slider input { width: 100%; accent-color: var(--ink); }
+.slider output { font-family: var(--font-display); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+
+.battle { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--card); border: 1px solid var(--rule); border-radius: 3px; }
+.battle .side { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.battle .name { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
+.battle .name span { overflow-wrap: anywhere; }
+.dice { display: flex; gap: 5px; }
+.die { width: 26px; height: 26px; padding: 4px; border-radius: 5px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 1px; background: var(--c, var(--ink)); }
+.die i { border-radius: 50%; }
+.die i.on { background: var(--badge-text); }
+.die.lose { opacity: .32; }
+.c0 { --c: var(--p0-ink); } .c1 { --c: var(--p1-ink); } .c2 { --c: var(--p2-ink); } .c3 { --c: var(--p3-ink); } .c4 { --c: var(--p4-ink); }
+
+/* players and regions */
+.rows { display: flex; flex-direction: column; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.prow { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 4px; align-items: center; }
+.prow.out { opacity: .45; }
+.prow.now .pname { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.pname { font-weight: 700; overflow-wrap: anywhere; }
+.pname small { font-weight: 400; color: var(--ink-soft); font-size: 12px; }
+.pnum { color: var(--ink-soft); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pnum b { color: var(--ink); }
+.bar { grid-column: 2 / 4; position: relative; height: 6px; background: var(--rule); border-radius: 2px; }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--c); border-radius: 2px; }
+.bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.swatch { display: block; width: 18px; height: 18px; }
+.swatch path { fill: var(--c); }
+
+.rrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 4px; align-items: baseline; padding: 2px 4px; margin: 0 -4px; border-radius: 3px; cursor: default; }
+.rrow:hover, .rrow:focus-visible { background: var(--card); }
+.rname { font-weight: 700; }
+.rname small { font-weight: 400; color: var(--ink-soft); font-size: 12px; }
+.rbonus { font-family: var(--font-display); font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+.stack { grid-column: 1 / 3; display: flex; height: 6px; gap: 1px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+.stack i { background: var(--c); }
+
+.log { flex: 1 0 auto; }
+.log ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); }
+.log li:first-child { color: var(--ink); }
+.rules summary { cursor: pointer; font-weight: 600; }
+.rules ol { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; max-width: 62ch; }
+
+/* --------------------------------------------------------------- dialog */
+dialog {
+  width: min(92vw, 460px); padding: 0;
+  background: var(--sheet); color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 4px;
+}
+dialog::backdrop { background: rgba(6, 22, 26, .55); }
+dialog form { display: flex; flex-direction: column; gap: 16px; padding: 20px 22px; }
+dialog h2 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 34px; line-height: 1; text-transform: uppercase; }
+fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px; }
+legend { padding: 0; margin-bottom: 8px; font-family: var(--font-display); font-weight: 600; font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); }
+.field { display: grid; grid-template-columns: 18px minmax(0, 1fr) 150px; gap: 8px; align-items: center; }
+.field.wide { grid-template-columns: minmax(0, 1fr) 190px; }
+select { padding: 6px 8px; min-height: 34px; background: var(--card); border: 1.5px solid var(--ink); border-radius: 3px; }
+.check { display: flex; gap: 8px; align-items: center; }
+.check input { width: 17px; height: 17px; accent-color: var(--ink); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.error { margin: 0; font-weight: 600; }
+.error:empty { display: none; }
+
+@media (max-width: 860px) {
+  .app { display: block; height: auto; }
+  .sheet { height: min(100vw, 70vh); }
+  .panel { border-left: 0; border-top: 2px solid var(--ink); overflow: visible; }
+  .masthead h1 { font-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t { transition: none; }
+  .t.opt { animation: none; }
+  .badge .inner.pop { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="sheet" id="sheet">
+    <svg id="map" role="group" aria-label="Game board"></svg>
+    <div class="map-tools top-left">
+      <div class="seg" role="group" aria-label="Map colors">
+        <button type="button" id="viewOwners" aria-pressed="true">Owners</button>
+        <button type="button" id="viewRegions" aria-pressed="false">Regions</button>
+      </div>
+    </div>
+    <div class="map-tools top-right">
+      <button type="button" class="btn square" id="zoomIn" aria-label="Zoom in">+</button>
+      <button type="button" class="btn square" id="zoomOut" aria-label="Zoom out">&minus;</button>
+      <button type="button" class="btn small" id="zoomFit" style="background:var(--card)">Fit</button>
+    </div>
+    <div class="legend">
+      <div class="scale"><i id="scaleBar"></i><span id="scaleText"></span></div>
+      <span id="sourceText"></span>
+    </div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="banner" id="banner" hidden></div>
+  </main>
+
+  <aside class="panel">
+    <header class="masthead">
+      <h1>County Lines</h1>
+      <div class="row">
+        <p class="edition" id="edition"></p>
+        <button type="button" class="btn small" id="newGame">New game</button>
+      </div>
+    </header>
+    <section aria-labelledby="turnLabel">
+      <h2 class="label" id="turnLabel">Turn</h2>
+      <div class="turn" id="turn" aria-live="polite"></div>
+    </section>
+    <section aria-labelledby="playersLabel">
+      <h2 class="label" id="playersLabel">Players</h2>
+      <ul class="rows" id="players"></ul>
+    </section>
+    <section aria-labelledby="regionsLabel">
+      <h2 class="label" id="regionsLabel">Regions</h2>
+      <ul class="rows" id="regions"></ul>
+    </section>
+    <section class="log" aria-labelledby="logLabel">
+      <h2 class="label" id="logLabel">Log</h2>
+      <ol id="log"></ol>
+    </section>
+    <section class="rules">
+      <details>
+        <summary>Rules</summary>
+        <ol>
+          <li>Reinforce. You get 1 army for each 3 counties that you hold (3 armies minimum), plus the bonus of each region that you hold fully. Place them on your counties.</li>
+          <li>Attack. Select one of your counties with 2 or more armies, then a rival county next to it. The attacker rolls a maximum of 3 dice and the defender a maximum of 2. The highest dice are compared in pairs. The lower die of a pair loses 1 army. The defender wins a tie.</li>
+          <li>Fortify. Move armies one time between two of your counties that a path through your counties connects. Then your turn ends.</li>
+          <li>You win when you hold the number of counties that the game goal gives, or when you are the last player.</li>
+        </ol>
+      </details>
+    </section>
+  </aside>
+</div>
+
+<dialog id="setup" aria-labelledby="setupTitle">
+  <form id="setupForm">
+    <h2 id="setupTitle">New game</h2>
+    <div class="field wide" id="boardField">
+      <label for="setBoard">Board</label>
+      <select id="setBoard"></select>
+    </div>
+    <fieldset>
+      <legend>Players</legend>
+      <div id="setPlayers"></div>
+    </fieldset>
+    <div class="field wide">
+      <label for="setGoal">Game goal</label>
+      <select id="setGoal">
+        <option value="0.75">Hold 3 of 4 counties</option>
+        <option value="0.6">Hold 3 of 5 counties</option>
+        <option value="1">Hold all counties</option>
+      </select>
+    </div>
+    <label class="check" for="setFast"><input type="checkbox" id="setFast"> Computer players move without a pause</label>
+    <p class="error" id="setupError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="setupCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="setupStart">Deal the counties</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="boards/index.js"></script>
+<script src="boards/12.js"></script>
+<script src="engine.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

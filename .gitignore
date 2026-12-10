@@ -1,0 +1,8 @@
+# Downloaded Census files. The README gives the commands to get them.
+data/
+
+# Local tool state
+.remember/
+logs/
+__pycache__/
+*.pyc
