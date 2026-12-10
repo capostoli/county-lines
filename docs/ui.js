@@ -180,13 +180,13 @@
     }
     var real = isReal();
     if (real) {
-      // Line texture on each large county: an attack on it uses fewer dice.
+      // Line texture on each large county and on rough terrain: an attack on it uses fewer dice.
       var S = E.stats(board);
       var defs = svgEl('defs', {}, svg);
       var pat = svgEl('pattern', { id: 'hatchFill', width: '9', height: '9', patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
       svgEl('line', { 'class': 'hatch-line', x1: '0', y1: '0', x2: '0', y2: '9' }, pat);
       var gHatch = svgEl('g', { 'aria-hidden': 'true' }, svg);
-      board.territories.forEach(function (t, i) { if (S.large[i]) svgEl('path', { 'class': 'hatch', d: t.d }, gHatch); });
+      board.territories.forEach(function (t, i) { if (S.hard[i]) svgEl('path', { 'class': 'hatch', d: t.d }, gHatch); });
     }
     svgEl('path', { 'class': 'coast', d: board.outline }, svg);
     svgEl('path', { 'class': 'region-lines', d: board.regionLines }, svg);
@@ -215,8 +215,9 @@
     // The map shows a short image credit. README.md has the full credit (board.sat.source).
     $('sourceText').textContent = 'Counties: ' + board.source + '.' + (sat ? ' Image: USDA, USGS The National Map.' : '');
     $('viewValue').hidden = !real;
+    $('viewLand').hidden = !real;
     $('largeKey').hidden = !real;
-    $('largeText').textContent = 'Large county: an attack on it uses ' + E.REAL.largeDice + ' dice at most';
+    $('largeText').textContent = 'Large county or rough terrain: an attack on it uses ' + E.REAL.hardDice + ' dice at most';
     $('rulesList').innerHTML = real ? realRulesHtml() : classicRules;
     applyViewBox();
   }
@@ -285,7 +286,7 @@
     }
     var real = isReal();
     var S = real ? E.stats(b) : null;
-    svg.setAttribute('class', (ui.view === 'regions' ? 'view-regions' : ui.view === 'value' && real ? 'view-value' : 'view-owners') + (svg.classList.contains('panning') ? ' panning' : ''));
+    svg.setAttribute('class', (ui.view === 'regions' ? 'view-regions' : ui.view === 'value' && real ? 'view-value' : ui.view === 'land' && real ? 'view-land' : 'view-owners') + (svg.classList.contains('panning') ? ' panning' : ''));
     b.territories.forEach(function (t, k) {
       var slot = slotOf(s.owner[k]);
       var dim = ui.hoverRegion != null ? t.region !== ui.hoverRegion
@@ -296,11 +297,11 @@
       if (k === ui.tgt) cls += ' tgt';
       if (can[k]) cls += ' can';
       if (dim) cls += ' dim';
-      if (real) cls += ' v' + S.value[k];
+      if (real) cls += ' v' + S.value[k] + (S.land[k] >= 0 ? ' l' + S.land[k] : '');
       ui.paths[k].setAttribute('class', cls);
       if (ui.rims[k]) ui.rims[k].setAttribute('class', 'rim o' + slot + (dim ? ' dim' : ''));
       ui.paths[k].setAttribute('aria-label', t.full + ', ' + pname(s.owner[k]) + ', ' + armiesText(s.armies[k]) +
-        (real ? ', value ' + S.value[k] + (S.large[k] ? ', large county' : '') : ''));
+        (real ? ', value ' + S.value[k] + (S.large[k] ? ', large county' : '') + (S.rough[k] ? ', rough terrain' : '') : ''));
 
       var bd = ui.badges[k], shown = ui.shown[k];
       bd.g.setAttribute('class', 'badge o' + slot + (dim ? ' dim' : ''));
@@ -407,7 +408,7 @@
       } else {
         if (showRoll) h.push(battleHtml(ui.lastRoll));
         h.push('<p class="say"><b>' + esc(tname(ui.sel)) + '</b> (' + s.armies[ui.sel] + ') attacks <b>' + esc(tname(ui.tgt)) + '</b> (' + s.armies[ui.tgt] + ').</p>');
-        if (E.attackDice(s, b, ui.tgt) < 3) h.push('<p class="fine">' + esc(tname(ui.tgt)) + ' is a large county. The attacker rolls ' + E.attackDice(s, b, ui.tgt) + ' dice at most.</p>');
+        if (E.attackDice(s, b, ui.tgt) < 3) h.push('<p class="fine">' + esc(tname(ui.tgt)) + ' ' + hardText(ui.tgt) + '. The attacker rolls ' + E.attackDice(s, b, ui.tgt) + ' dice at most.</p>');
         h.push('<div class="actions"><button type="button" class="btn primary" id="rollBtn" data-act="roll">Roll again</button>' +
           '<button type="button" class="btn" id="blitzBtn" data-act="blitz">Roll to the end</button></div>');
       }
@@ -485,7 +486,9 @@
     $('viewOwners').setAttribute('aria-pressed', ui.view === 'owners');
     $('viewRegions').setAttribute('aria-pressed', ui.view === 'regions');
     $('viewValue').setAttribute('aria-pressed', ui.view === 'value');
+    $('viewLand').setAttribute('aria-pressed', ui.view === 'land');
     $('valueKey').hidden = !(ui.view === 'value' && isReal());
+    $('landKey').hidden = !(ui.view === 'land' && isReal());
     if (active && $(active) && $(active) !== document.activeElement) $(active).focus();
   }
 
@@ -722,6 +725,7 @@
   $('viewOwners').addEventListener('click', function () { ui.view = 'owners'; save(); render(); });
   $('viewRegions').addEventListener('click', function () { ui.view = 'regions'; save(); render(); });
   $('viewValue').addEventListener('click', function () { if (isReal()) ui.view = 'value'; save(); render(); });
+  $('viewLand').addEventListener('click', function () { if (isReal()) ui.view = 'land'; save(); render(); });
   function setBase(base) {
     if (ui.base === base) return;
     ui.base = base;
@@ -842,6 +846,12 @@
     tip.style.top = Math.max(8, y) + 'px';
   }
 
+  // Why an attack on county i uses fewer dice (realistic game).
+  function hardText(i) {
+    var S = E.stats(ui.board);
+    return S.large[i] && S.rough[i] ? 'is a large county with rough terrain' : S.rough[i] ? 'has rough terrain' : 'is a large county';
+  }
+
   // The real data of county i and the game values that come from the data (realistic game).
   function factsHtml(i) {
     var b = ui.board, t = b.territories[i], S = E.stats(b), R = E.REAL;
@@ -856,11 +866,17 @@
       ['Income', t.inc != null ? dollars(t.inc) + ' for a household' : none, S.wealth[i]],
       ['Resources', res.join(', '), S.resources[i]]
     ];
+    if (t.lc) {
+      rows.push(['Land', ['forest', 'wetland', 'farm', 'city', 'open'].map(function (name, k) { return name + ' ' + t.lc[k] + '%'; }).join(', '), '']);
+    }
     var h = '<table class="facts">' + rows.map(function (r) {
       return '<tr><th scope="row">' + r[0] + '</th><td>' + esc(r[1]) + '</td><td class="pts">' + r[2] + '</td></tr>';
     }).join('') +
       '<tr class="sum"><th scope="row">Value</th><td>1 army for each ' + R.valuePerArmy + ' points</td><td class="pts">' + S.value[i] + '</td></tr></table>';
-    if (S.large[i]) h += '<span class="note">Large county: an attack on it uses ' + R.largeDice + ' dice at most.</span>';
+    if (S.hard[i]) {
+      h += '<span class="note">' + (S.large[i] && S.rough[i] ? 'Large county with rough terrain' : S.rough[i] ? 'Rough terrain (forest and wetland on ' + R.roughPercent + '% or more of the land)' : 'Large county') +
+        ': an attack on it uses ' + R.hardDice + ' dice at most.</span>';
+    }
     return h;
   }
 
@@ -874,10 +890,10 @@
       'Resources: 0 to ' + R.resourceMax + ' points. The yearly output of farms, forests and fisheries plus mines and wells gives 1 point at ' + R.outputOne + ' times the median and 2 points at ' + R.outputTwo + ' times the median. Water on 1/3 or more of the county area gives 1 point.',
       'Deal. The counties are dealt in bands of equal value, thus each player starts with almost the same total value. A county starts with 1 army for each people point. Then each player gets armies up to the same total.',
       'Reinforce. You get 1 army for each ' + R.valuePerArmy + ' value points that you hold (3 armies minimum), plus the bonus of each region that you hold fully.',
-      'Attack. The dice rules are those of the classic game, with one change: an attack on a large county uses ' + R.largeDice + ' dice at most. A large county has ' + R.largeRatio + ' times the land area of the median county, or more. The map shows it with a line texture.',
+      'Attack. The dice rules are those of the classic game, with one change: an attack on a large county or on rough terrain uses ' + R.hardDice + ' dice at most. A large county has ' + R.largeRatio + ' times the land area of the median county, or more. Rough terrain is a county where forest and wetland cover ' + R.roughPercent + '% or more of the land. The land cover is from satellite data. The map shows these counties with a line texture.',
       'Fortify. Move armies one time between two of your counties that a path through your counties connects. Then your turn ends.',
       'You win when you hold the number of counties that the game goal gives, or when you are the last player.',
-      'Point at a county to see its data. The Value button colors the map by county value.',
+      'Point at a county to see its data. The Value button colors the map by county value. The Land button colors the map by land type.',
       'County data: ' + ui.board.data.source + '.'
     ].map(function (line) { return '<li>' + esc(line) + '</li>'; }).join('');
   }
@@ -965,7 +981,7 @@
     clearTimeout(ui.timer);
     ui.board = BOARDS[boardId];
     ui.state = E.newGame(ui.board, { players: players, seed: randomSeed(), goalShare: goalShare, mode: mode === 'realistic' ? 'realistic' : 'classic' });
-    if (ui.view === 'value' && !isReal()) ui.view = 'owners';
+    if ((ui.view === 'value' || ui.view === 'land') && !isReal()) ui.view = 'owners';
     ui.sel = null; ui.tgt = null; ui.lastRoll = null; ui.flash = null; ui.msg = '';
     ui.bannerClosed = false;
     ui.log = [];
@@ -984,7 +1000,7 @@
     ui.board = board;
     ui.state = data.state;
     ui.log = Array.isArray(data.log) ? data.log : [];
-    ui.view = data.view === 'regions' ? 'regions' : data.view === 'value' && isReal() ? 'value' : 'owners';
+    ui.view = data.view === 'regions' ? 'regions' : (data.view === 'value' || data.view === 'land') && isReal() ? data.view : 'owners';
     ui.fast = !!data.fast;
     ui.base = data.base === 'drawn' ? 'drawn' : 'sat';   // a saved game from an older page opens with the satellite map
     ui.amount = data.amount === 'all' || data.amount === 5 ? data.amount : 1;

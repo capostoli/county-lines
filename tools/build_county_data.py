@@ -8,6 +8,7 @@ not extracted. Run with the isolated flag:
       --population data/census_population/co-est2025-alldata.csv \
       --income data/census_saipe/est25all.txt \
       --gdp data/bea_cagdp2/CAGDP2.zip \
+      --landcover data/usda_nass_cdl/County_Pixel_Count.zip \
       --downloaded 2026-12-10 \
       --out research/county_data.csv
 
@@ -37,6 +38,65 @@ GDP_LINES = {
     'Mining, quarrying, and oil and gas extraction': 'mining',
     'Natural resources and mining': 'resource',
 }
+
+
+# Land cover groups of the USDA NASS Cropland Data Layer, by category code. A category that is
+# not in this list is a crop: it goes to the group "farm".
+LANDCOVER_GROUPS = {
+    'forest': {63, 141, 142, 143},
+    'wetland': {87, 190, 195},
+    'city': {82, 121, 122, 123, 124},
+    'open': {64, 65, 112, 131, 152, 176},   # shrubland, barren land, ice and snow, grass and pasture
+    'water': {83, 111},
+    'nodata': {81, 88},
+}
+LAND_GROUPS = ('forest', 'wetland', 'farm', 'city', 'open')
+
+
+def landcover_group(code):
+    for name, codes in LANDCOVER_GROUPS.items():
+        if code in codes:
+            return name
+    return 'farm'
+
+
+def read_landcover(path):
+    """USDA NASS Cropland Data Layer, acres of each land cover category in each county.
+    The archive has one table for each year: the newest year is used.
+    Returns ({geoid: {group: acres}}, data year, the name of the archive member)."""
+    with zipfile.ZipFile(path) as z:
+        years = {}
+        for name in z.namelist():
+            m = re.match(r'^CDL_Cnty_Acres_(\d{4})\.csv$', name)
+            if m:
+                years[int(m.group(1))] = name
+        if not years:
+            raise SystemExit('no CDL_Cnty_Acres_<year>.csv file in %s' % path)
+        year = max(years)
+        text = z.read(years[year]).decode('latin-1')
+    reader = csv.reader(io.StringIO(text))
+    header = next(reader)
+    fips_col = [i for i, c in enumerate(header) if c.strip().lower() == 'fips']
+    if len(fips_col) != 1:
+        raise SystemExit('expected one FIPS column in %s' % years[year])
+    cats = []
+    for i, c in enumerate(header):
+        m = re.match(r'^(?:Category_)?(\d{3})(?:_|$)', c.strip())
+        if m:
+            cats.append((i, landcover_group(int(m.group(1)))))
+    if len(cats) < 100:
+        raise SystemExit('expected 100 or more category columns in %s, found %d' % (years[year], len(cats)))
+    out = {}
+    for row in reader:
+        if len(row) < len(header):
+            continue
+        acres = {name: 0.0 for name in list(LANDCOVER_GROUPS) + ['farm']}
+        for i, name in cats:
+            cell = row[i].strip()
+            if cell:
+                acres[name] += float(cell)
+        out[row[fips_col[0]].strip().zfill(5)] = acres
+    return out, year, years[year]
 
 
 def file_facts(path):
@@ -160,6 +220,7 @@ def main():
     ap.add_argument('--population', required=True)
     ap.add_argument('--income', required=True)
     ap.add_argument('--gdp', required=True)
+    ap.add_argument('--landcover', required=True)
     ap.add_argument('--downloaded', required=True, help='the date of the downloads, for example 2026-12-10')
     ap.add_argument('--out', required=True)
     args = ap.parse_args()
@@ -167,6 +228,7 @@ def main():
     counties = board_counties(args.zip)
     pop, pop_year = read_population(args.population)
     inc, inc_year = read_income(args.income)
+    cover, cover_year, cover_member = read_landcover(args.landcover)
     table, gdp_years, gdp_unit, gdp_member = read_gdp(args.gdp)
     if gdp_unit != 'Thousands of dollars':
         raise SystemExit('the GDP unit is "%s", not thousands of dollars' % gdp_unit)
@@ -183,8 +245,10 @@ def main():
             raise SystemExit('no year has a number for each county in the line "%s"' % name)
 
     fields = ['geoid', 'state', 'county', 'land_sqmi', 'water_sqmi', 'population', 'median_household_income',
-              'resource_output_kusd', 'farm_output_kusd', 'mining_output_kusd', 'gdp_kusd', 'notes']
-    missing = {'population': [], 'median_household_income': [], 'resource_output_kusd': []}
+              'resource_output_kusd', 'farm_output_kusd', 'mining_output_kusd', 'gdp_kusd',
+              'forest_pct', 'wetland_pct', 'farm_pct', 'city_pct', 'open_pct', 'notes']
+    missing = {'population': [], 'median_household_income': [], 'resource_output_kusd': [], 'forest_pct': []}
+    cover_ratio = []
     hidden = {'farm': 0, 'mining': 0}
     rows = []
     for geoid in sorted(counties):
@@ -198,6 +262,15 @@ def main():
         # Resource output: the farm line plus the mining line. This is the BEA group
         # "Natural resources and mining". BEA does not show the group for each county in one year.
         c['resource_output_kusd'] = c['farm_output_kusd'] + c['mining_output_kusd']
+        # Land cover: the share of each group in the mapped land of the county (open water is not land).
+        acres = cover.get(geoid)
+        land = sum(acres[name] for name in LAND_GROUPS) if acres else 0.0
+        for name in LAND_GROUPS:
+            c[name + '_pct'] = round(100 * acres[name] / land, 1) if land > 0 else None
+        if land > 0:
+            cover_ratio.append(land / 640.0 / c['land_sqmi'])
+            if acres['nodata'] > 0.001 * land:
+                notes.append('land cover has no data for %.1f%% of the county' % (100 * acres['nodata'] / land))
         for name in ('farm', 'mining'):
             if not isinstance(table[name][newest].get(geoid), float):
                 hidden[name] += 1
@@ -247,6 +320,15 @@ def main():
                       'extraction" (mining), "All industry total" (gdp). resource_output_kusd is farm plus mining. '
                       'Each line is from the newest year in which each county on a board has a number.',
                 address='https://apps.bea.gov/regional/zip/%s' % os.path.basename(args.gdp)),
+            'forest_pct, wetland_pct, farm_pct, city_pct, open_pct': source(
+                args.landcover, publisher='USDA National Agricultural Statistics Service', data_year=cover_year,
+                member=cover_member,
+                title='Cropland Data Layer, acres of each land cover category in each county, from satellite images. '
+                      'The values are raw pixel counts, not official acreage estimates. Each field is the share of '
+                      'a group of categories in the mapped land of the county (open water is not land).',
+                groups={name: sorted(codes) for name, codes in LANDCOVER_GROUPS.items()},
+                address='https://www.nass.usda.gov/sites/default/files/Research_and_Science/Cropland/docs/%s'
+                        % os.path.basename(args.landcover)),
         },
     }
     with open(os.path.join(os.path.dirname(os.path.abspath(args.out)), 'sources.json'), 'w', encoding='utf-8', newline='\n') as f:
@@ -254,9 +336,12 @@ def main():
         f.write('\n')
 
     print('counties on boards: %d' % len(rows))
-    print('data years: population %s, income %s, GDP total %s, farm line %s, mining line %s'
-          % (pop_year, inc_year, line_year['gdp'], line_year['farm'], line_year['mining']))
-    for key in ('population', 'median_household_income', 'resource_output_kusd'):
+    print('data years: population %s, income %s, GDP total %s, farm line %s, mining line %s, land cover %s'
+          % (pop_year, inc_year, line_year['gdp'], line_year['farm'], line_year['mining'], cover_year))
+    cover_ratio.sort()
+    print('land cover: mapped land divided by Census land area: lowest %.3f, median %.3f, highest %.3f'
+          % (cover_ratio[0], cover_ratio[len(cover_ratio) // 2], cover_ratio[-1]))
+    for key in ('population', 'median_household_income', 'resource_output_kusd', 'forest_pct'):
         print('%s: %d of %d counties have a value' % (key, len(rows) - len(missing[key]), len(rows)))
         for line in missing[key]:
             print('  no value: ' + line)

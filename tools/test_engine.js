@@ -263,6 +263,14 @@ function checkCountyData(board) {
     ok(S.value[i] === S.people[i] + S.wealth[i] + S.resources[i], 'value of ' + t.name + ' is the sum of its parts');
     ok(S.garrison[i] === S.people[i], 'garrison of ' + t.name);
     ok(S.large[i] === (t.sqmi >= REAL.largeRatio * medLand), 'large mark of ' + t.name);
+    // Land cover from satellite data: 5 shares in percent of the land. Rough terrain: forest plus wetland.
+    ok(Array.isArray(t.lc) && t.lc.length === 5 && t.lc.every(v => Number.isInteger(v) && v >= 0 && v <= 100), 'land cover of ' + t.name);
+    const lcSum = t.lc.reduce((a, v) => a + v, 0);
+    ok(lcSum >= 97 && lcSum <= 103, 'the land cover shares of ' + t.name + ' add up to 100: ' + lcSum);
+    ok(S.rough[i] === (t.lc[0] + t.lc[1] >= REAL.roughPercent), 'rough terrain mark of ' + t.name);
+    ok(S.hard[i] === (S.large[i] || S.rough[i]), 'an attack on ' + t.name + ' uses fewer dice when the county is large or rough');
+    const types = [t.lc[0] + t.lc[1], t.lc[2], t.lc[3], t.lc[4]];
+    ok(S.land[i] >= 0 && S.land[i] <= 3 && types[S.land[i]] === Math.max(...types), 'land type of ' + t.name);
     if (t.pop !== null) {
       // The people scale is a logarithm: a county with more people never has fewer points.
       const want = Math.max(REAL.peopleMin, Math.min(REAL.peopleMax, Math.round(2 + Math.log2(t.pop / medPop) / REAL.peopleStep)));
@@ -288,9 +296,10 @@ function checkCountyData(board) {
   // A county with no value in the data gets the middle level of each part.
   {
     const copy = JSON.parse(JSON.stringify(board));
-    Object.assign(copy.territories[0], { pop: null, inc: null, res: null, farm: null, mine: null, water: 0 });
+    Object.assign(copy.territories[0], { pop: null, inc: null, res: null, farm: null, mine: null, water: 0, lc: null });
     const C = E.stats(copy);
     ok(C.ok && C.people[0] === 2 && C.wealth[0] === 1 && C.resources[0] === 0 && C.value[0] === 3 && C.garrison[0] === 2, 'a county with no data gets 2 people points, 1 wealth point and no resource point');
+    ok(C.rough[0] === false && C.land[0] === -1 && C.hard[0] === C.large[0], 'a county with no land cover is not rough terrain');
     const s = E.newGame(copy, { players: [{ name: 'a', ai: true }, { name: 'b', ai: true }], seed: 3, mode: 'realistic' });
     ok(s.mode === 'realistic' && s.armies[0] >= 2, 'a realistic game starts on a board that has a county with no data');
   }
@@ -298,12 +307,13 @@ function checkCountyData(board) {
   {
     const bare = JSON.parse(JSON.stringify(board));
     delete bare.data;
-    bare.territories.forEach(t => { for (const k of ['pop', 'inc', 'res', 'farm', 'mine', 'water']) delete t[k]; });
+    bare.territories.forEach(t => { for (const k of ['pop', 'inc', 'res', 'farm', 'mine', 'water', 'lc']) delete t[k]; });
     ok(!E.stats(bare).ok, 'a board with no county data is not ready for the realistic game');
     assert.throws(() => E.newGame(bare, { players: [{ name: 'a', ai: true }, { name: 'b', ai: true }], seed: 3, mode: 'realistic' })); checks++;
     ok(E.newGame(bare, { players: [{ name: 'a', ai: true }, { name: 'b', ai: true }], seed: 3 }).mode === 'classic', 'the classic game starts on a board with no county data');
   }
-  return { missing: miss, mean: S.mean, max: S.max, large: S.large.filter(Boolean).length, topShare: S.max / total };
+  return { missing: miss, mean: S.mean, max: S.max, large: S.large.filter(Boolean).length, rough: S.rough.filter(Boolean).length,
+    hard: S.hard.filter(Boolean).length, topShare: S.max / total };
 }
 
 function checkRealistic(board) {
@@ -352,7 +362,7 @@ function checkRealistic(board) {
     ok(E.income(classic, board, 0).base === Math.max(3, Math.floor(inc.owned / 3)), 'the classic income does not use the county data');
   }
 
-  // Dice: an attack on a large county uses 2 dice at most. All other attacks use 3 at most.
+  // Dice: an attack on a large county or on rough terrain uses 2 dice at most. All other attacks use 3 at most.
   {
     const s = mkGame(board, 2, 61, 1, 'realistic');
     while (s.phase === 'reinforce') E.apply(s, board, E.ai(s, board));
@@ -363,17 +373,17 @@ function checkRealistic(board) {
       s.pending = null;
       const before = total(s);
       const ev = E.apply(s, board, { type: 'attack', from, to });
-      const want = S.large[to] ? REAL.largeDice : 3;
+      const want = S.large[to] || S.rough[to] ? REAL.hardDice : 3;
       ok(E.attackDice(s, board, to) === want && ev.a.length === want && ev.d.length === 2, 'attack dice on ' + board.territories[to].name);
-      ok((ev.limit === REAL.largeDice) === S.large[to], 'the event marks an attack on a large county');
+      ok((ev.limit === REAL.hardDice) === S.hard[to], 'the event marks an attack on a large county or on rough terrain');
       ok(ev.aLoss + ev.dLoss === 2 && before - total(s) === 2, 'losses in the realistic game');
-      if (S.large[to]) large++; else normal++;
+      if (S.hard[to]) large++; else normal++;
       // The same attack in a classic game always uses 3 dice.
       const c = Object.assign({}, s, { mode: 'classic', armies: s.armies.slice(), owner: s.owner.slice() });
       c.armies[from] = 9; c.armies[to] = 9; c.owner[to] = 1;
       ok(E.apply(c, board, { type: 'attack', from, to }).a.length === 3, 'a classic attack uses 3 dice on ' + board.territories[to].name);
     }
-    ok(large === S.large.filter(Boolean).length && large + normal === n, 'each county was attacked one time');
+    ok(large === S.hard.filter(Boolean).length && large + normal === n, 'each county was attacked one time');
   }
 
   // Illegal actions are refused in the realistic game too.
@@ -442,7 +452,8 @@ for (const id of Object.keys(boards)) {
   const data = checkCountyData(board);
   const real = checkRealistic(board);
   coverage.push({ board: board.abbr, counties: board.territories.length, noPop: data.missing.pop, noIncome: data.missing.inc, noOutput: data.missing.res,
-    meanValue: Number(data.mean.toFixed(2)), maxValue: data.max, bestCountyShare: (100 * data.topShare).toFixed(1) + '%', large: data.large, startValueSpread: real.worstSpread });
+    meanValue: Number(data.mean.toFixed(2)), maxValue: data.max, bestCountyShare: (100 * data.topShare).toFixed(1) + '%', large: data.large, rough: data.rough,
+    largeOrRough: data.hard, startValueSpread: real.worstSpread });
   console.log(board.name + ', realistic game');
   console.table(real.stats);
 }

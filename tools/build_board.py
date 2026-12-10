@@ -426,9 +426,11 @@ def load_county_data(path):
         fields = json.load(f)['fields']
     gdp_years = fields['resource_output_kusd, farm_output_kusd, mining_output_kusd, gdp_kusd']['data_year']
     label = ('US Census Bureau (population %d, median household income %d, land and water area %d), '
-             'US Bureau of Economic Analysis (output of farms, forests and fisheries %d, output of mines and wells %d)'
+             'US Bureau of Economic Analysis (output of farms, forests and fisheries %d, output of mines and wells %d), '
+             'USDA NASS Cropland Data Layer (land cover from satellite images %d)'
              % (fields['population']['data_year'], fields['median_household_income']['data_year'],
-                fields['land_sqmi, water_sqmi']['data_year'], gdp_years['farm_output_kusd'], gdp_years['mining_output_kusd']))
+                fields['land_sqmi, water_sqmi']['data_year'], gdp_years['farm_output_kusd'], gdp_years['mining_output_kusd'],
+                fields['forest_pct, wetland_pct, farm_pct, city_pct, open_pct']['data_year']))
     _COUNTY_DATA[path] = (rows, label)
     return rows, label
 
@@ -588,6 +590,9 @@ def build(args):
             territory['mine'] = whole(facts.get('mining_output_kusd'))
             territory['res'] = whole(facts.get('resource_output_kusd'))
             territory['water'] = round(float(row.get('AWATER') or 0) / 1e6 / (KM_PER_MILE ** 2))
+            # Land cover from satellite data, percent of the land: forest, wetland, farm, city, open.
+            cover = [facts.get(key + '_pct', '') for key in ('forest', 'wetland', 'farm', 'city', 'open')]
+            territory['lc'] = [round(float(v)) for v in cover] if all(v != '' for v in cover) else None
         territories.append(territory)
 
     # Sea links: join the parts of the map that no land or water link reaches.

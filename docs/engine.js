@@ -51,6 +51,7 @@
               (farm and mine give the two parts)
        water  water area inside the county line, in square miles
        sqmi   land area, in square miles
+       lc     land cover from satellite data, percent of the land: [forest, wetland, farm, city, open]
      A fact that the source does not give is null.
      Each scale compares a county with the median county of the same board, and each scale
      has a maximum. Thus one very large county cannot decide a game. */
@@ -65,7 +66,8 @@
     waterShare: 1 / 3,   // water is 1/3 or more of the county area: 1 resource point
     resourceMax: 2,
     largeRatio: 1.5,     // land area of 1.5 x the median or more: a large county
-    largeDice: 2,        // the maximum number of dice for an attack on a large county
+    roughPercent: 67,    // forest plus wetland on 67% or more of the land (2/3): rough terrain
+    hardDice: 2,         // the maximum number of dice for an attack on a large county or on rough terrain
     valuePerArmy: 10,    // 1 army in each turn for each 10 value points that a player holds
     startPerCounty: 1.5  // as in the classic game: 1.5 more armies for each county at the start
   };
@@ -83,7 +85,9 @@
 
   /* The game values of each county for the realistic game:
        people (1 to 4), wealth (0 to 2), resources (0 to 2), value = the sum of the three,
-       garrison = the armies at the start, large = true for a large county. */
+       garrison = the armies at the start, large = true for a large county, rough = true for
+       rough terrain, hard = large or rough, land = the land type with the largest share
+       (0 forest and wetland, 1 farm, 2 city, 3 open land, -1 no data). */
   function stats(board) {
     var S = statsCache.get(board);
     if (S) return S;
@@ -96,6 +100,7 @@
     S = {
       ok: !!board.data && med.pop != null && med.inc != null,
       med: med, people: [], wealth: [], resources: [], output: [], wet: [], value: [], garrison: [], large: [],
+      rough: [], hard: [], land: [],
       total: 0, mean: 0, max: 0
     };
     ts.forEach(function (t, i) {
@@ -120,7 +125,18 @@
       S.resources.push(resources);
       S.value.push(value);
       S.garrison.push(people);
-      S.large.push(!!(land[i] > 0 && med.sqmi && land[i] >= REAL.largeRatio * med.sqmi));
+      var large = !!(land[i] > 0 && med.sqmi && land[i] >= REAL.largeRatio * med.sqmi);
+      var lc = Array.isArray(t.lc) && t.lc.length === 5 ? t.lc : null;
+      var rough = !!lc && lc[0] + lc[1] >= REAL.roughPercent;
+      var top = -1;
+      if (lc) {
+        var types = [lc[0] + lc[1], lc[2], lc[3], lc[4]];
+        for (var k = 0; k < 4; k++) if (top < 0 || types[k] > types[top]) top = k;
+      }
+      S.large.push(large);
+      S.rough.push(rough);
+      S.hard.push(large || rough);
+      S.land.push(top);
       S.total += value;
       if (value > S.max) S.max = value;
     });
@@ -276,7 +292,7 @@
 
   // The maximum number of dice for an attack on territory `to`.
   function attackDice(state, board, to) {
-    return realistic(state) && stats(board).large[to] ? REAL.largeDice : 3;
+    return realistic(state) && stats(board).hard[to] ? REAL.hardDice : 3;
   }
 
   function attackTargets(state, board, from) {
@@ -369,7 +385,7 @@
       A[to] -= dLoss;
       var ev = { type: 'attack', player: me, defender: defender, from: from, to: to, a: aDice, d: dDice,
                  aLoss: aLoss, dLoss: dLoss, conquered: false, eliminated: null, won: false };
-      if (limit < 3) ev.limit = limit;   // the target is a large county (realistic game only)
+      if (limit < 3) ev.limit = limit;   // the target is a large county or rough terrain (realistic game only)
       if (A[to] === 0) {
         // The armies that attacked go in. The player can then move more.
         var moved = Math.min(aDice.length, A[from] - 1);

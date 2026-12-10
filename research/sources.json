@@ -45,6 +45,53 @@
    },
    "title": "Table CAGDP2, gross domestic product by county and industry, current dollars, thousands of dollars. Lines: \"Agriculture, forestry, fishing and hunting\" (farm), \"Mining, quarrying, and oil and gas extraction\" (mining), \"All industry total\" (gdp). resource_output_kusd is farm plus mining. Each line is from the newest year in which each county on a board has a number.",
    "address": "https://apps.bea.gov/regional/zip/CAGDP2.zip"
+  },
+  "forest_pct, wetland_pct, farm_pct, city_pct, open_pct": {
+   "file": "County_Pixel_Count.zip",
+   "bytes": 10859656,
+   "sha256": "42c7ef6495a9a256877cfaf08e832a513f2696c0cdc9521c6f73c13accdbed2f",
+   "downloaded": "2026-12-10",
+   "publisher": "USDA National Agricultural Statistics Service",
+   "data_year": 2025,
+   "member": "CDL_Cnty_Acres_2025.csv",
+   "title": "Cropland Data Layer, acres of each land cover category in each county, from satellite images. The values are raw pixel counts, not official acreage estimates. Each field is the share of a group of categories in the mapped land of the county (open water is not land).",
+   "groups": {
+    "forest": [
+     63,
+     141,
+     142,
+     143
+    ],
+    "wetland": [
+     87,
+     190,
+     195
+    ],
+    "city": [
+     82,
+     121,
+     122,
+     123,
+     124
+    ],
+    "open": [
+     64,
+     65,
+     112,
+     131,
+     152,
+     176
+    ],
+    "water": [
+     83,
+     111
+    ],
+    "nodata": [
+     81,
+     88
+    ]
+   },
+   "address": "https://www.nass.usda.gov/sites/default/files/Research_and_Science/Cropland/docs/County_Pixel_Count.zip"
   }
  }
 }

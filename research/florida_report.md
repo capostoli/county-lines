@@ -13,6 +13,7 @@ Each figure in this report has a reference code. The 5-digit number after a code
 | B | US Bureau of Economic Analysis, table CAGDP2, file `CAGDP2.zip`. Farm line: 2023. Mining line: 2024. All industries: 2025. https://apps.bea.gov/regional/zip/ |
 | C | US Census Bureau, 2025 cartographic boundary file, fields `ALAND` and `AWATER`. https://www2.census.gov/geo/tiger/GENZ2025/shp/ |
 | D | Calculated from `research/county_data.csv` (sum, median, share or ratio of the 67 Florida rows) |
+| L | USDA National Agricultural Statistics Service, Cropland Data Layer 2025, land cover from satellite images, file `County_Pixel_Count.zip`, table `CDL_Cnty_Acres_2025.csv`. https://www.nass.usda.gov/sites/default/files/Research_and_Science/Cropland/docs/ |
 | G | Game values: `docs/engine.js`, function `stats`, with the board file `docs/boards/12.js` |
 
 All source files were downloaded on 2026-12-10. `research/README.md` gives the sizes, the SHA-256 values and the limits of the data.
@@ -40,6 +41,9 @@ All 2,001 counties have a value for population, income, resource output, land ar
 6. **Water follows the coast.** The Census water area includes sea water inside the county line. Monroe County (the Florida Keys) has 4,306.5 sq mi of water, which is 81% of its area. Pinellas has 593.0 sq mi, which is 68% (C 12087, C 12103, D). 11 counties have water on 1/3 or more of their area: Bay, Brevard, Citrus, Escambia, Franklin, Hernando, Lee, Monroe, Pinellas, Sarasota and Wakulla (G). All 11 are coast counties. With a limit of 1/5, 26 of the 67 counties get the water point, which is too many to be a special property. The game thus uses 1/3.
 7. **Ten counties are large.** A county is large when its land area is 1.5 times the median (1,045 sq mi) or more: Broward, Collier, Hendry, Levy, Marion, Miami-Dade, Osceola, Palm Beach, Polk and Volusia (C, G).
 
+8. **Most of Florida is forest and wetland.** In the median county, forest and wetland cover 54.6% of the land (L, D). Wetland is 94.7% of the land in Monroe, 82.1% in Franklin and 76.1% in Collier (L 12087, L 12037, L 12021). 18 counties are rough terrain, with forest and wetland on 67% or more of the land (G). Miami-Dade and Broward are two of them: wetland is 71.3% and 67.0% of their land, because the Everglades are inside the county lines (L 12086, L 12011).
+9. **City land and farm land are in a small number of counties.** City land is 85.1% of Pinellas, 53.7% of Lee and 50.5% of Seminole (L 12103, L 12071, L 12117). Crop land is 30.6% of Palm Beach, and 1.4% in the median county (L 12099, D). Pasture is in the group "open": open land is 62.3% of DeSoto and 61.5% of Okeechobee (L 12027, L 12093).
+
 ## How the game uses the data
 
 Each part compares a county with the median county of Florida (G).
@@ -56,6 +60,7 @@ Each part compares a county with the median county of Florida (G).
 | Hendry | 1 (48,276) | 0 ($57,691) | 2 ($838.1 million) | 3 | yes | P, I, B, C 12051 |
 | Liberty | 1 (8,035) | 0 ($57,015) | 0 ($34.6 million) | 1 | no | P, I, B, C 12077 |
 
+- An attack on a large county or on rough terrain uses 2 dice at most. Florida has 10 large counties and 18 counties with rough terrain. 25 counties have one or the two of these properties (G).
 - The mean value of a Florida county is 3.51 points, and the total is 235 points (G). The best county (8 points) has 3.4% of the value of the board. Miami-Dade has 11.9% of the real population.
 - 15 counties have 1 point, and 4 counties have 7 or 8 points (G).
 - The rules and the reason for each rule are in the main `README.md`. The balance numbers are in `research/balance_report.txt`.
@@ -66,4 +71,5 @@ Each part compares a county with the median county of Florida (G).
 - The farm line is from 2023 and the mining line is from 2024, because BEA hides many values of 2025 (`research/README.md` has the counts).
 - Farm output changes much from year to year. The farm line of Miami-Dade is 572,674 thousand dollars in 2023, 242,610 in 2024 and 165,528 in 2025 (B 12086). A different year can move a county across a limit.
 - Resource output is the value that was made in one year. It is not the quantity of resources in the ground.
+- The land cover values are raw pixel counts of a satellite map, not official acreage estimates (the source file says this).
 - I did not compare the figures with a second source.
