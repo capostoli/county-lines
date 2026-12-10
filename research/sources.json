@@ -1,0 +1,50 @@
+{
+ "counties": 2001,
+ "fields": {
+  "land_sqmi, water_sqmi": {
+   "file": "cb_2025_us_county_5m.zip",
+   "bytes": 2983552,
+   "sha256": "faec522080681e79be5be435c981009a77891206ff8a7f1d142f3bf5da9ebd74",
+   "downloaded": "2026-12-10",
+   "publisher": "US Census Bureau",
+   "data_year": 2025,
+   "title": "Cartographic boundary file, counties, 1:5,000,000, fields ALAND and AWATER",
+   "address": "https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_us_county_5m.zip"
+  },
+  "population": {
+   "file": "co-est2025-alldata.csv",
+   "bytes": 2071735,
+   "sha256": "4f5a499d851e2cb48fd7a5405e5a9235453a8a66933657aacd10df0e264f35d5",
+   "downloaded": "2026-12-10",
+   "publisher": "US Census Bureau",
+   "data_year": 2025,
+   "title": "Vintage 2025 county population estimates, resident population on July 1",
+   "address": "https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/co-est2025-alldata.csv"
+  },
+  "median_household_income": {
+   "file": "est24all.txt",
+   "bytes": 846940,
+   "sha256": "f49df1828732ae06c2700d939fd77ced0d1a15ccc23621c67cc9c48680d344dc",
+   "downloaded": "2026-12-10",
+   "publisher": "US Census Bureau",
+   "data_year": 2024,
+   "title": "Small Area Income and Poverty Estimates (SAIPE), median household income",
+   "address": "https://www2.census.gov/programs-surveys/saipe/datasets/2024/2024-state-and-county/est24all.txt"
+  },
+  "resource_output_kusd, farm_output_kusd, mining_output_kusd, gdp_kusd": {
+   "file": "CAGDP2.zip",
+   "bytes": 15846280,
+   "sha256": "d7972231997e5a5eaaab794bd5e674d44775901e97f377970108f7f2dd834724",
+   "downloaded": "2026-12-10",
+   "publisher": "US Bureau of Economic Analysis",
+   "member": "CAGDP2__ALL_AREAS_2001_2025.csv",
+   "data_year": {
+    "farm_output_kusd": 2023,
+    "mining_output_kusd": 2024,
+    "gdp_kusd": 2025
+   },
+   "title": "Table CAGDP2, gross domestic product by county and industry, current dollars, thousands of dollars. Lines: \"Agriculture, forestry, fishing and hunting\" (farm), \"Mining, quarrying, and oil and gas extraction\" (mining), \"All industry total\" (gdp). resource_output_kusd is farm plus mining. Each line is from the newest year in which each county on a board has a number.",
+   "address": "https://apps.bea.gov/regional/zip/CAGDP2.zip"
+  }
+ }
+}

@@ -14,10 +14,12 @@ Run with the isolated flag because the input files are downloaded data:
 The script uses only the Python standard library.
 """
 import argparse
+import csv
 import heapq
 import itertools
 import json
 import math
+import os
 import struct
 import sys
 import zipfile
@@ -342,7 +344,43 @@ def name_regions(region_pts, bounds):
     return [COMPASS[s] for s in best[1]]
 
 
+# -------------------------------------------------------------- county data
+
+_COUNTY_DATA = {}
+
+
+def load_county_data(path):
+    """The county data set from tools/build_county_data.py, for the realistic game.
+    Returns ({geoid: row}, a short text that names the sources)."""
+    if path in _COUNTY_DATA:
+        return _COUNTY_DATA[path]
+    with open(path, encoding='utf-8', newline='') as f:
+        rows = {row['geoid']: row for row in csv.DictReader(f)}
+    with open(os.path.join(os.path.dirname(os.path.abspath(path)), 'sources.json'), encoding='utf-8') as f:
+        fields = json.load(f)['fields']
+    gdp_years = fields['resource_output_kusd, farm_output_kusd, mining_output_kusd, gdp_kusd']['data_year']
+    label = ('US Census Bureau (population %d, median household income %d, land and water area %d), '
+             'US Bureau of Economic Analysis (output of farms, forests and fisheries %d, output of mines and wells %d)'
+             % (fields['population']['data_year'], fields['median_household_income']['data_year'],
+                fields['land_sqmi, water_sqmi']['data_year'], gdp_years['farm_output_kusd'], gdp_years['mining_output_kusd']))
+    _COUNTY_DATA[path] = (rows, label)
+    return rows, label
+
+
+def whole(text):
+    """A whole number from the data set, or None when the data set has no value."""
+    text = (text or '').strip()
+    return int(round(float(text))) if text else None
+
+
 # -------------------------------------------------------------------- main
+
+def is_listed(state_rows):
+    """A state gets a board when it has 15 to 100 areas and 9 of 10 or more are named "County"."""
+    n = len(state_rows)
+    share = sum(1 for row in state_rows if row.get('NAMELSAD', '').endswith(' County')) / n
+    return 15 <= n <= 100 and share >= 0.9
+
 
 def fmt(v):
     s = '%.1f' % v
@@ -433,6 +471,8 @@ def build(args):
             if census[pair] > 0:
                 links[pair] = 'water'
 
+    county_data, data_label = load_county_data(args.county_data) if args.county_data else (None, None)
+
     # Label points and centroids.
     territories = []
     centroids = []
@@ -456,7 +496,7 @@ def build(args):
         all_outer_pts.append([p for k in outers for p in rings_xy[k][::3]])
         d = ''.join('M' + 'L'.join(fmt(x) + ',' + fmt(y) for x, y in ring[:-1]) + 'Z' for ring in rings_xy)
         aland = float(row.get('ALAND') or 0)
-        territories.append({
+        territory = {
             'id': row['GEOID'],
             'name': row['NAME'],
             'full': row.get('NAMELSAD', row['NAME']),
@@ -465,7 +505,17 @@ def build(args):
             'x': round(label[0], 1),
             'y': round(label[1], 1),
             'r': round(radius, 1),
-        })
+        }
+        if county_data is not None:
+            # Real county data for the realistic game. None means that the data set has no value.
+            facts = county_data.get(row['GEOID'], {})
+            territory['pop'] = whole(facts.get('population'))
+            territory['inc'] = whole(facts.get('median_household_income'))
+            territory['farm'] = whole(facts.get('farm_output_kusd'))
+            territory['mine'] = whole(facts.get('mining_output_kusd'))
+            territory['res'] = whole(facts.get('resource_output_kusd'))
+            territory['water'] = round(float(row.get('AWATER') or 0) / 1e6 / (KM_PER_MILE ** 2))
+        territories.append(territory)
 
     # Sea links: join the parts of the map that no land or water link reaches.
     def neighbor_lists():
@@ -589,6 +639,9 @@ def build(args):
         'regionLines': seg_path(region_lines),
         'graticule': graticule,
     }
+    if county_data is not None:
+        data['data'] = {'source': data_label}
+        report['county_data'] = {key: sum(1 for t in territories if t[key] is not None) for key in ('pop', 'inc', 'res')}
     report['regions'] = [(r['name'], r['size'], r['borders'], r['bonus']) for r in regions]
     report['smallest_label_radius'] = sorted((t['r'], t['name']) for t in territories)[:5]
     report['bad_label_points'] = [t['name'] for t in territories if t['r'] <= 0]
@@ -610,6 +663,7 @@ def main():
     ap.add_argument('--state', required=True, help='state FIPS code, for example 12 for Florida, or "all"')
     ap.add_argument('--adjacency')
     ap.add_argument('--names', help='JSON file with hand-made region names')
+    ap.add_argument('--county-data', help='CSV file from tools/build_county_data.py: real county data for the realistic game')
     ap.add_argument('--regions', type=int, default=0)
     ap.add_argument('--out', help='output file, or output directory when --state is "all"')
     ap.add_argument('--source', default='US Census Bureau, 2025 cartographic boundary file, counties, 1:5,000,000')
@@ -634,8 +688,7 @@ def main():
         args.out = None
         state_rows = [row for row in rows if row['STATEFP'] == fips]
         n = len(state_rows)
-        share = sum(1 for row in state_rows if row.get('NAMELSAD', '').endswith(' County')) / n
-        listed = 15 <= n <= 100 and share >= 0.9
+        listed = is_listed(state_rows)
         if not listed:
             print('%s %s %d no' % (fips, state_rows[0].get('STUSPS', ''), n))
             continue
